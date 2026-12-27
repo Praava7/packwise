@@ -49,6 +49,15 @@ import {
   type CityLocation,
   type ManualClimateKey,
 } from '../services/weatherService'
+import {
+  AiStylistError,
+  getAiTodayOutfitPick,
+} from '../services/aiStylistService'
+import {
+  getGeminiApiKey,
+  getGeminiModel,
+  getStyleProfile,
+} from '../utils/settingsStore'
 import { CityAutocomplete, GarmentThumb } from './PackView'
 
 interface UndoWornSnapshot {
@@ -128,6 +137,17 @@ export function TodayView({
   const [lookIndex, setLookIndex] = useState(0)
   const [laundryOpen, setLaundryOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+
+  // Optional BYOK AI pick state
+  const hasAiKey = Boolean(getGeminiApiKey())
+  const [aiPick, setAiPick] = useState<{
+    garmentIds: string[]
+    garments: Garment[]
+    colorNote: string
+    stylingNote: string
+  } | null>(null)
+  const [aiPickLoading, setAiPickLoading] = useState(false)
+  const [aiPickError, setAiPickError] = useState<string | null>(null)
 
   // Undo toast
   const [undoState, setUndoState] = useState<UndoWornSnapshot | null>(null)
@@ -240,6 +260,19 @@ export function TodayView({
       ? engineResult.suggestions[lookIndex % engineResult.suggestions.length]
       : null
 
+  const displayedGarments = aiPick ? aiPick.garments : currentLook?.garments ?? []
+  const displayedGarmentIds = aiPick ? aiPick.garmentIds : currentLook?.garmentIds ?? []
+  const displayedBadge = aiPick
+    ? `AI Pick · ${aiPick.colorNote}`
+    : currentLook
+      ? `${currentLook.score}/100 · ${currentLook.colorNote}`
+      : ''
+  const displayedNote = aiPick
+    ? aiPick.stylingNote
+    : currentLook
+      ? `${currentLook.reasonNote} · ${engineResult.cleanCount} clean items in rotation`
+      : ''
+
   function flashStatusToast(message: string) {
     setStatusToast(message)
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
@@ -277,23 +310,69 @@ export function TodayView({
   function handleSelectOccasion(next: EverydayOccasion) {
     setOccasion(next)
     setLookIndex(0)
+    setAiPick(null)
+    setAiPickError(null)
   }
 
   function handleShuffleLook() {
+    setAiPick(null)
+    setAiPickError(null)
     if (engineResult.suggestions.length <= 1) return
     setLookIndex((prev) => (prev + 1) % engineResult.suggestions.length)
   }
 
+  async function handleAiStylistPick() {
+    const apiKey = getGeminiApiKey()
+    if (!apiKey || aiPickLoading) return
+    const cleanGarments = garments.filter((g) => g.isClean)
+    if (cleanGarments.length === 0) return
+    setAiPickLoading(true)
+    setAiPickError(null)
+    try {
+      const weatherSummary = `${activeWeather.conditionSummary}, ${activeWeather.tempMinC}-${activeWeather.tempMaxC}C, ${activeWeather.rainProb}% rain chance`
+      const pick = await getAiTodayOutfitPick(
+        cleanGarments,
+        weatherSummary,
+        occasion,
+        getStyleProfile(),
+        apiKey,
+        getGeminiModel(),
+      )
+      const byId = new Map(cleanGarments.map((g) => [g.id, g]))
+      const matched = pick.garmentIds
+        .map((id) => byId.get(id))
+        .filter((g): g is Garment => Boolean(g))
+      if (matched.length < 2) {
+        throw new AiStylistError('bad_response', 'AI returned incomplete items. Keeping rules outfit.')
+      }
+      setAiPick({
+        garmentIds: matched.map((g) => g.id),
+        garments: matched,
+        colorNote: pick.colorNote,
+        stylingNote: pick.stylingNote,
+      })
+    } catch (err) {
+      setAiPick(null)
+      setAiPickError(
+        err instanceof AiStylistError
+          ? err.message
+          : 'AI Stylist unavailable — showing rule-based outfit.',
+      )
+    } finally {
+      setAiPickLoading(false)
+    }
+  }
+
   async function handleWoreToday() {
-    if (!currentLook || busy) return
+    if (displayedGarments.length === 0 || busy) return
     setBusy(true)
     try {
-      const priorGarments = currentLook.garments.map((g) => ({
+      const priorGarments = displayedGarments.map((g) => ({
         id: g.id,
         isClean: g.isClean,
         wearCount: g.wearCount,
       }))
-      await sendGarmentsToLaundry(currentLook.garmentIds)
+      await sendGarmentsToLaundry(displayedGarmentIds)
 
       let priorEssentials: Essential[] = []
       if (!isDemo) {
@@ -307,11 +386,13 @@ export function TodayView({
       setGarments(nextGarments)
       setEssentials(nextEssentials)
       setLookIndex(0)
+      setAiPick(null)
+      setAiPickError(null)
       setStatusToast(null)
       setUndoState({
         garmentStates: priorGarments,
         previousEssentials: priorEssentials,
-        label: `Logged ${currentLook.garments.length} items worn today`,
+        label: `Logged ${displayedGarments.length} items worn today`,
       })
 
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
@@ -657,14 +738,20 @@ export function TodayView({
                     {engineResult.suggestions.length}
                   </span>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                  {currentLook.score}/100 · {currentLook.colorNote}
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                    aiPick
+                      ? 'bg-indigo-50 text-indigo-700 ring-indigo-200'
+                      : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                  }`}
+                >
+                  {displayedBadge}
                 </span>
               </div>
 
               <div className="space-y-3 p-4">
                 <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
-                  {currentLook.garments.map((g) => (
+                  {displayedGarments.map((g) => (
                     <div
                       key={g.id}
                       className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50"
@@ -684,29 +771,51 @@ export function TodayView({
                   ))}
                 </div>
 
-                <p className="text-xs text-slate-500">
-                  {currentLook.reasonNote} · {engineResult.cleanCount} clean items in rotation
-                </p>
+                <p className="text-xs text-slate-500">{displayedNote}</p>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                {aiPickError && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                    {aiPickError}
+                  </p>
+                )}
+
+                <div
+                  className={`grid gap-2.5 pt-1 ${hasAiKey ? 'grid-cols-3' : 'grid-cols-2'}`}
+                >
                   <button
                     type="button"
                     onClick={handleShuffleLook}
-                    disabled={engineResult.suggestions.length <= 1}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-45"
+                    disabled={engineResult.suggestions.length <= 1 && !aiPick}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-3 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-45"
                   >
-                    <Shuffle className="h-4 w-4" aria-hidden="true" />
-                    <span>Shuffle Look</span>
+                    <Shuffle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Shuffle Look</span>
                   </button>
+
+                  {hasAiKey && (
+                    <button
+                      type="button"
+                      onClick={() => void handleAiStylistPick()}
+                      disabled={aiPickLoading}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-60"
+                    >
+                      {aiPickLoading ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="truncate">AI Stylist Pick</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     onClick={() => void handleWoreToday()}
                     disabled={busy}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-2.5 py-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
                   >
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                    <span>Wore This Today</span>
+                    <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Wore This Today</span>
                   </button>
                 </div>
               </div>

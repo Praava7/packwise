@@ -2,6 +2,7 @@ import { CalendarCheck, Luggage, Settings, Shirt, type LucideIcon } from 'lucide
 import { useState } from 'react'
 import { ClosetView } from './components/ClosetView'
 import { PackView } from './components/PackView'
+import { SettingsView } from './components/SettingsView'
 import { TodayView } from './components/TodayView'
 import { TripChecklistView } from './components/TripChecklistView'
 import {
@@ -47,24 +48,30 @@ const TABS: readonly NavTab[] = [
     label: 'Settings',
     icon: Settings,
     heading: 'Settings',
-    description: 'Personal tools, BYOK Gemini key, and .zip backup/restore arrive in Phase 4.',
+    description: 'Local-first controls, style profile, optional BYOK AI, and .zip backups.',
   },
 ]
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('closet')
   const [mode, setMode] = useState<WorkspaceMode>(() => getWorkspaceMode())
+  const [dataVersion, setDataVersion] = useState(0)
   const [activeChecklistTripId, setActiveChecklistTripId] = useState<string | null>(
     null,
   )
-  const current = TABS.find((tab) => tab.id === activeTab) ?? TABS[0]
-  const CurrentIcon = current.icon
   const isPersonal = mode === 'personal'
 
   function handleSwitchMode(nextMode: WorkspaceMode) {
     setWorkspaceMode(nextMode)
     setMode(nextMode)
     setActiveChecklistTripId(null)
+  }
+
+  function handleDataRestored(nextMode: WorkspaceMode) {
+    setWorkspaceMode(nextMode)
+    setMode(nextMode)
+    setActiveChecklistTripId(null)
+    setDataVersion((v) => v + 1)
   }
 
   function handleSelectTab(nextTab: TabId) {
@@ -99,7 +106,7 @@ export default function App() {
         {activeChecklistTripId ? (
           <main className="flex flex-1 flex-col">
             <TripChecklistView
-              key={`${mode}-${activeChecklistTripId}`}
+              key={`${mode}-${dataVersion}-${activeChecklistTripId}`}
               tripId={activeChecklistTripId}
               mode={mode}
               onBack={() => setActiveChecklistTripId(null)}
@@ -107,12 +114,17 @@ export default function App() {
           </main>
         ) : activeTab === 'closet' ? (
           <main className="flex flex-1 flex-col">
-            <ClosetView key={mode} mode={mode} onSwitchMode={handleSwitchMode} />
+            <ClosetView
+              key={`${mode}-${dataVersion}`}
+              mode={mode}
+              onSwitchMode={handleSwitchMode}
+              onOpenSettings={() => handleSelectTab('settings')}
+            />
           </main>
         ) : activeTab === 'pack' ? (
           <main className="flex flex-1 flex-col">
             <PackView
-              key={mode}
+              key={`${mode}-${dataVersion}`}
               mode={mode}
               onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
             />
@@ -120,7 +132,7 @@ export default function App() {
         ) : activeTab === 'today' ? (
           <main className="flex flex-1 flex-col">
             <TodayView
-              key={mode}
+              key={`${mode}-${dataVersion}`}
               mode={mode}
               onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
               onGoToPack={() => handleSelectTab('pack')}
@@ -128,14 +140,13 @@ export default function App() {
             />
           </main>
         ) : (
-          <main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-              <CurrentIcon className="h-7 w-7" aria-hidden="true" />
-            </div>
-            <h2 className="text-xl font-semibold text-slate-900">{current.heading}</h2>
-            <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-500">
-              {current.description}
-            </p>
+          <main className="flex flex-1 flex-col">
+            <SettingsView
+              key={mode}
+              mode={mode}
+              onSwitchMode={handleSwitchMode}
+              onDataRestored={handleDataRestored}
+            />
           </main>
         )}
 

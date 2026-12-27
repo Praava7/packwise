@@ -4,6 +4,7 @@ import {
   Plus,
   RotateCcw,
   Shirt,
+  ShoppingBag,
   Sparkles,
   User,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ import {
 import { AddGarmentModal } from './AddGarmentModal'
 import { GarmentDetailModal } from './GarmentDetailModal'
 import { WarmthIcon } from './GarmentTagForm'
+import { WardrobeInsightsModal } from './WardrobeInsightsModal'
 
 type CategoryFilter = 'all' | GarmentCategory
 
@@ -44,9 +46,14 @@ const FORMALITY_SHORT_MAP = Object.fromEntries(
 interface ClosetViewProps {
   mode: WorkspaceMode
   onSwitchMode: (mode: WorkspaceMode) => void
+  onOpenSettings: () => void
 }
 
-export function ClosetView({ mode, onSwitchMode }: ClosetViewProps) {
+export function ClosetView({
+  mode,
+  onSwitchMode,
+  onOpenSettings,
+}: ClosetViewProps) {
   const isDemo = mode === 'demo'
   const [garments, setGarments] = useState<Garment[]>([])
   const [essentials, setEssentials] = useState<Essential[]>([])
@@ -55,6 +62,7 @@ export function ClosetView({ mode, onSwitchMode }: ClosetViewProps) {
   const [isSeeding, setIsSeeding] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [selectedGarment, setSelectedGarment] = useState<Garment | null>(null)
+  const [insightsOpen, setInsightsOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -224,6 +232,18 @@ export function ClosetView({ mode, onSwitchMode }: ClosetViewProps) {
             </button>
           </div>
         )}
+
+        {/* What to Buy / Insights shortcut */}
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => setInsightsOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+          >
+            <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>What to Buy / Insights</span>
+          </button>
+        </div>
 
         {/* Innerwear & Basics Counters */}
         <section
@@ -474,6 +494,14 @@ export function ClosetView({ mode, onSwitchMode }: ClosetViewProps) {
           onClose={() => setSelectedGarment(null)}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
+        />
+      )}
+
+      {insightsOpen && (
+        <WardrobeInsightsModal
+          mode={mode}
+          onClose={() => setInsightsOpen(false)}
+          onOpenSettings={onOpenSettings}
         />
       )}
     </div>
