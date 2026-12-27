@@ -118,7 +118,7 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
   },
 ]
 
-function GarmentThumb({
+export function GarmentThumb({
   garment,
   className,
 }: {
@@ -170,7 +170,7 @@ interface CityInputProps {
   onClear: () => void
 }
 
-function CityAutocomplete({
+export function CityAutocomplete({
   id,
   label,
   placeholder,
@@ -316,9 +316,10 @@ function CityAutocomplete({
 
 interface PackViewProps {
   mode: WorkspaceMode
+  onOpenChecklist?: (tripId: string) => void
 }
 
-export function PackView({ mode }: PackViewProps) {
+export function PackView({ mode, onOpenChecklist }: PackViewProps) {
   const isDemo = mode === 'demo'
 
   const [garments, setGarments] = useState<Garment[]>([])
@@ -574,10 +575,15 @@ export function PackView({ mode }: PackViewProps) {
     const refreshed = await getTripsByMode(isDemo)
     setSavedTrips(refreshed)
     setActiveTripId(trip.id)
-    setSavedBanner(`Saved "${trip.name}" — ready for Phase 3 checklists.`)
+    setSavedBanner(`Saved "${trip.name}" — opening checklist.`)
+    onOpenChecklist?.(trip.id)
   }
 
   function handleOpenSavedTrip(trip: Trip) {
+    if (onOpenChecklist) {
+      onOpenChecklist(trip.id)
+      return
+    }
     setActiveTripId(trip.id)
     setTripName(trip.name)
     setOriginQuery(trip.originCity)

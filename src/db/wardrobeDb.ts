@@ -55,6 +55,7 @@ export interface PackedGarment {
   roleReason: string
   outboundPacked: boolean
   wearingInTransit: boolean
+  wearingHome?: boolean
   returnChecked: boolean
 }
 
@@ -356,4 +357,70 @@ export async function saveTrip(trip: Trip): Promise<void> {
 
 export async function deleteTrip(id: string): Promise<void> {
   await db.trips.delete(id)
+}
+
+export async function sendGarmentsToLaundry(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const uniqueIds = [...new Set(ids)]
+  let updatedCount = 0
+  await db.transaction('rw', db.garments, async () => {
+    const existing = await db.garments.bulkGet(uniqueIds)
+    const updates: Garment[] = []
+    for (const g of existing) {
+      if (!g) continue
+      updates.push({ ...g, isClean: false, wearCount: g.wearCount + 1 })
+    }
+    if (updates.length > 0) {
+      await db.garments.bulkPut(updates)
+      updatedCount = updates.length
+    }
+  })
+  return updatedCount
+}
+
+export async function markAllCleanInMode(isDemo: boolean): Promise<{
+  garmentsReset: number
+  essentialsReset: boolean
+}> {
+  let garmentsReset = 0
+  await db.transaction('rw', db.garments, db.essentials, async () => {
+    const rows = await db.garments.filter((g) => g.isDemo === isDemo && !g.isClean).toArray()
+    if (rows.length > 0) {
+      await db.garments.bulkPut(rows.map((g) => ({ ...g, isClean: true })))
+      garmentsReset = rows.length
+    }
+    if (!isDemo) {
+      const essentials = await db.essentials.toArray()
+      const toReset = essentials.filter((e) => e.cleanCount < e.ownedCount)
+      if (toReset.length > 0) {
+        await db.essentials.bulkPut(
+          toReset.map((e) => ({ ...e, cleanCount: e.ownedCount })),
+        )
+      }
+    }
+  })
+  return { garmentsReset, essentialsReset: !isDemo }
+}
+
+export async function adjustEssentialCleanCount(
+  ids: EssentialId[],
+  delta: number,
+): Promise<Essential[]> {
+  const previous: Essential[] = []
+  await db.transaction('rw', db.essentials, async () => {
+    const existing = await db.essentials.bulkGet(ids)
+    const nextRows: Essential[] = []
+    for (const item of existing) {
+      if (!item) continue
+      previous.push({ ...item })
+      const nextClean = Math.max(0, Math.min(item.ownedCount, item.cleanCount + delta))
+      if (nextClean !== item.cleanCount) {
+        nextRows.push({ ...item, cleanCount: nextClean })
+      }
+    }
+    if (nextRows.length > 0) {
+      await db.essentials.bulkPut(nextRows)
+    }
+  })
+  return previous
 }
