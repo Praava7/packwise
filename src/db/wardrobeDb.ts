@@ -85,6 +85,16 @@ export interface SuggestedOutfit {
   colorNote: string
 }
 
+export interface BoughtTripItem {
+  id: string
+  name: string
+  photoData?: string
+  isClothing: boolean
+  returnChecked: boolean
+  addedToCloset?: boolean
+  createdAt: number
+}
+
 export interface Trip {
   id: string
   name: string
@@ -102,6 +112,7 @@ export interface Trip {
   packedEssentials: PackedEssential[]
   travelNonClothing: TravelNonClothingItem[]
   suggestedOutfits: SuggestedOutfit[]
+  boughtOnTrip?: BoughtTripItem[]
 }
 
 export interface Garment {

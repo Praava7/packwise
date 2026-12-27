@@ -520,6 +520,21 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
     }
   }
 
+  function handleTogglePlanPacked(garmentId: string) {
+    setPlan((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        packedGarments: prev.packedGarments.map((item) =>
+          item.garmentId === garmentId
+            ? { ...item, outboundPacked: !item.outboundPacked }
+            : item,
+        ),
+      }
+    })
+    setSavedBanner(null)
+  }
+
   function handleSwapGarment(oldId: string, newGarment: Garment) {
     if (!plan || !weather) return
     const nextPacked = plan.packedGarments.map((item) => {
@@ -572,6 +587,7 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
       packedEssentials: plan.packedEssentials,
       travelNonClothing: existingTrip?.travelNonClothing ?? createDefaultNonClothing(),
       suggestedOutfits: plan.suggestedOutfits,
+      ...(existingTrip?.boughtOnTrip ? { boughtOnTrip: existingTrip.boughtOnTrip } : {}),
     }
 
     await saveTrip(trip)
@@ -1246,57 +1262,105 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
                       return (
                         <li
                           key={entry.garmentId}
-                          className="flex items-center gap-3 px-3.5 py-2.5"
+                          className={`flex items-center gap-3 px-3.5 py-2.5 transition-colors ${
+                            entry.outboundPacked ? 'bg-emerald-50/45' : 'bg-white'
+                          }`}
                         >
-                          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100">
-                            <GarmentThumb garment={garment} className="h-full w-full" />
-                            {garment.rainSafe && (
-                              <span
-                                title="Rain-safe"
-                                className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 text-sky-600"
-                              >
-                                <Droplets className="h-2.5 w-2.5" aria-hidden="true" />
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[13px] font-semibold text-slate-900">
-                              {garment.name}
-                            </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full"
-                                style={{
-                                  backgroundColor: colorMeta?.hex ?? '#94A3B8',
-                                  border: `1px solid ${colorMeta?.borderHex ?? 'rgba(15,23,42,0.18)'}`,
-                                }}
-                                title={colorMeta?.label ?? garment.primaryColor}
-                              />
-                              <WarmthIcon warmth={garment.warmth} className="h-3 w-3" />
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  entry.roleReason.includes('Fancy')
-                                    ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
-                                    : entry.roleReason.includes('Rain')
-                                      ? 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
-                                      : entry.roleReason.includes('transit') ||
-                                          entry.roleReason.includes('Transit')
-                                        ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                        : entry.roleReason.includes('Laundry')
-                                          ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
-                                          : 'bg-slate-100 text-slate-600'
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePlanPacked(entry.garmentId)}
+                            aria-pressed={entry.outboundPacked}
+                            aria-label={`Mark ${garment.name} as ${
+                              entry.outboundPacked ? 'unpacked' : 'packed'
+                            }`}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                          >
+                            <div
+                              className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-slate-100 transition-opacity ${
+                                entry.outboundPacked
+                                  ? 'border-emerald-300'
+                                  : 'border-slate-200/80'
+                              }`}
+                            >
+                              <GarmentThumb
+                                garment={garment}
+                                className={`h-full w-full transition-opacity ${
+                                  entry.outboundPacked ? 'opacity-55' : ''
                                 }`}
-                              >
-                                {entry.roleReason}
-                              </span>
-                              {entry.wearingInTransit && (
-                                <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-medium text-white">
-                                  Transit
+                              />
+                              {entry.outboundPacked && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute inset-0 flex items-center justify-center bg-emerald-600/20"
+                                >
+                                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md">
+                                    <Check className="h-4 w-4" strokeWidth={3} />
+                                  </span>
+                                </span>
+                              )}
+                              {garment.rainSafe && !entry.outboundPacked && (
+                                <span
+                                  title="Rain-safe"
+                                  className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white/95 text-sky-600 shadow-sm"
+                                >
+                                  <Droplets className="h-2.5 w-2.5" aria-hidden="true" />
                                 </span>
                               )}
                             </div>
-                          </div>
+
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`truncate text-[13px] font-semibold transition-colors ${
+                                  entry.outboundPacked
+                                    ? 'text-slate-500 line-through'
+                                    : 'text-slate-900'
+                                }`}
+                              >
+                                {garment.name}
+                              </p>
+                              <div
+                                className={`mt-1 flex flex-wrap items-center gap-1.5 transition-opacity ${
+                                  entry.outboundPacked ? 'opacity-65' : ''
+                                }`}
+                              >
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full"
+                                  style={{
+                                    backgroundColor: colorMeta?.hex ?? '#94A3B8',
+                                    border: `1px solid ${colorMeta?.borderHex ?? 'rgba(15,23,42,0.18)'}`,
+                                  }}
+                                  title={colorMeta?.label ?? garment.primaryColor}
+                                />
+                                <WarmthIcon warmth={garment.warmth} className="h-3 w-3" />
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    entry.roleReason.includes('Fancy')
+                                      ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
+                                      : entry.roleReason.includes('Rain')
+                                        ? 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
+                                        : entry.roleReason.includes('transit') ||
+                                            entry.roleReason.includes('Transit')
+                                          ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                          : entry.roleReason.includes('Laundry')
+                                            ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                                            : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {entry.roleReason}
+                                </span>
+                                {entry.outboundPacked && (
+                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                    Packed
+                                  </span>
+                                )}
+                                {entry.wearingInTransit && (
+                                  <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-medium text-white">
+                                    Transit
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
 
                           <button
                             type="button"

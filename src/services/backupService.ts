@@ -1,6 +1,7 @@
 import type JSZip from 'jszip'
 import {
   db,
+  type BoughtTripItem,
   type Essential,
   type Garment,
   type Trip,
@@ -31,10 +32,19 @@ interface SerializedGarment extends Omit<Garment, 'imageData'> {
   imageMime?: string
 }
 
+interface SerializedBoughtTripItem extends Omit<BoughtTripItem, 'photoData'> {
+  photoFile?: string | null
+  photoMime?: string
+}
+
+interface SerializedTrip extends Omit<Trip, 'boughtOnTrip'> {
+  boughtOnTrip?: SerializedBoughtTripItem[]
+}
+
 interface BackupWardrobePayload {
   garments: SerializedGarment[]
   essentials: Essential[]
-  trips: Trip[]
+  trips: SerializedTrip[]
 }
 
 /**
@@ -206,6 +216,39 @@ export async function buildClosetBackupZip(): Promise<BackupExportResult> {
     }
   }
 
+  const serializedTrips: SerializedTrip[] = []
+  for (const trip of trips) {
+    if (!trip.boughtOnTrip || trip.boughtOnTrip.length === 0) {
+      serializedTrips.push({ ...trip })
+      continue
+    }
+    const serializedBought: SerializedBoughtTripItem[] = []
+    for (const item of trip.boughtOnTrip) {
+      const { photoData, ...itemRest } = item
+      if (photoData) {
+        const decoded = await decodeGarmentImage(photoData)
+        if (decoded && imagesFolder) {
+          const photoFile = `images/bought-${safeIdForFilename(trip.id)}-${safeIdForFilename(item.id)}.${decoded.ext}`
+          zip.file(photoFile, decoded.data)
+          serializedBought.push({
+            ...itemRest,
+            photoFile,
+            photoMime: decoded.mime,
+          })
+          continue
+        }
+      }
+      serializedBought.push({
+        ...itemRest,
+        photoFile: null,
+      })
+    }
+    serializedTrips.push({
+      ...trip,
+      boughtOnTrip: serializedBought,
+    })
+  }
+
   const manifest: BackupManifest = {
     schemaVersion: 1,
     app: 'packwise',
@@ -220,7 +263,7 @@ export async function buildClosetBackupZip(): Promise<BackupExportResult> {
   const wardrobePayload: BackupWardrobePayload = {
     garments: serializedGarments,
     essentials,
-    trips,
+    trips: serializedTrips,
   }
 
   const savedMode = readLocalStorageString(SETTINGS_KEYS.workspaceMode)
@@ -368,6 +411,39 @@ export async function restoreBackupZip(
     })
   }
 
+  const restoredTrips: Trip[] = []
+  for (const trip of wardrobe.trips) {
+    if (!trip.boughtOnTrip || trip.boughtOnTrip.length === 0) {
+      restoredTrips.push({ ...(trip as Trip) })
+      continue
+    }
+    const restoredBought: BoughtTripItem[] = []
+    for (const item of trip.boughtOnTrip) {
+      const { photoFile, photoMime, ...itemRest } = item
+      let photoData: string | undefined
+      if (photoFile) {
+        const entry = zip.file(photoFile)
+        if (entry) {
+          const bytes = await entry.async('uint8array')
+          photoData = reconstructImageDataUri(bytes, photoFile, photoMime)
+        }
+      } else if (
+        typeof (item as BoughtTripItem).photoData === 'string' &&
+        (item as BoughtTripItem).photoData
+      ) {
+        photoData = (item as BoughtTripItem).photoData
+      }
+      restoredBought.push({
+        ...itemRest,
+        ...(photoData ? { photoData } : {}),
+      })
+    }
+    restoredTrips.push({
+      ...trip,
+      boughtOnTrip: restoredBought,
+    })
+  }
+
   await db.transaction('rw', db.garments, db.essentials, db.trips, async () => {
     await db.garments.clear()
     await db.essentials.clear()
@@ -379,8 +455,8 @@ export async function restoreBackupZip(
     if (wardrobe.essentials.length > 0) {
       await db.essentials.bulkPut(wardrobe.essentials)
     }
-    if (wardrobe.trips.length > 0) {
-      await db.trips.bulkPut(wardrobe.trips)
+    if (restoredTrips.length > 0) {
+      await db.trips.bulkPut(restoredTrips)
     }
   })
 

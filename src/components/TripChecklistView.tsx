@@ -3,30 +3,50 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Backpack,
+  Camera,
   Check,
   CheckCircle2,
   Eye,
+  Loader2,
   Luggage,
   PlaneTakeoff,
   Plus,
   RotateCcw,
   Shirt,
+  ShoppingBag,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
+import { generateGarmentPlaceholderSvg } from '../data/demoCloset'
+import {
+  createGarmentId,
   deleteTrip,
   getGarmentsByMode,
   getTrip,
+  saveGarment,
   saveTrip,
   sendGarmentsToLaundry,
+  type BoughtTripItem,
   type EssentialId,
   type Garment,
+  type GarmentColor,
   type PackedGarment,
   type Trip,
   type WorkspaceMode,
 } from '../db/wardrobeDb'
+import {
+  compressImageFile,
+  detectDominantGarmentColor,
+} from '../utils/imageCompress'
 import { GarmentThumb } from './PackView'
 
 type ChecklistTab = 'outbound' | 'return'
@@ -83,8 +103,18 @@ export function TripChecklistView({
   const [newItemLabel, setNewItemLabel] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [sendToLaundry, setSendToLaundry] = useState(!isDemo)
+  const [addBoughtToCloset, setAddBoughtToCloset] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState(false)
+
+  // Bought on Trip inline drawer state
+  const [boughtFormOpen, setBoughtFormOpen] = useState(false)
+  const [boughtName, setBoughtName] = useState('')
+  const [boughtPhoto, setBoughtPhoto] = useState<string | null>(null)
+  const [boughtIsClothing, setBoughtIsClothing] = useState(true)
+  const [boughtCompressing, setBoughtCompressing] = useState(false)
+  const [boughtError, setBoughtError] = useState<string | null>(null)
+  const boughtFileInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -241,6 +271,79 @@ export function TripChecklistView({
     void persistTrip({ ...trip, travelNonClothing: nextItems })
   }
 
+  // --- Bought on Trip handlers ---
+  function handleOpenBoughtForm() {
+    setBoughtError(null)
+    setBoughtFormOpen(true)
+    if (tab !== 'return') setTab('return')
+  }
+
+  function handleResetBoughtForm() {
+    setBoughtName('')
+    setBoughtPhoto(null)
+    setBoughtIsClothing(true)
+    setBoughtError(null)
+    setBoughtFormOpen(false)
+  }
+
+  async function handleBoughtPhotoChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBoughtError(null)
+    setBoughtCompressing(true)
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 800,
+        quality: 0.8,
+      })
+      setBoughtPhoto(compressed)
+    } catch (err) {
+      setBoughtError(
+        err instanceof Error ? err.message : 'Could not process selected photo.',
+      )
+    } finally {
+      setBoughtCompressing(false)
+    }
+  }
+
+  function handleAddBoughtItem(e: FormEvent) {
+    e.preventDefault()
+    if (!trip) return
+    const name = boughtName.trim()
+    if (!name) {
+      setBoughtError('Enter a name for the item you bought.')
+      return
+    }
+    const newItem: BoughtTripItem = {
+      id: `bought-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      ...(boughtPhoto ? { photoData: boughtPhoto } : {}),
+      isClothing: boughtIsClothing,
+      returnChecked: false,
+      addedToCloset: false,
+      createdAt: Date.now(),
+    }
+    const nextBought = [...(trip.boughtOnTrip ?? []), newItem]
+    void persistTrip({ ...trip, boughtOnTrip: nextBought })
+    handleResetBoughtForm()
+    showNotice(`Added "${name}" to Bought on Trip audit.`)
+  }
+
+  function handleToggleReturnBought(id: string) {
+    if (!trip) return
+    const nextBought = (trip.boughtOnTrip ?? []).map((item) =>
+      item.id === id ? { ...item, returnChecked: !item.returnChecked } : item,
+    )
+    void persistTrip({ ...trip, boughtOnTrip: nextBought })
+  }
+
+  function handleRemoveBoughtItem(id: string) {
+    if (!trip) return
+    const nextBought = (trip.boughtOnTrip ?? []).filter((item) => item.id !== id)
+    void persistTrip({ ...trip, boughtOnTrip: nextBought })
+  }
+
   // --- Trip lifecycle handlers ---
   async function handleStartTrip() {
     if (!trip || busyAction) return
@@ -262,17 +365,75 @@ export function TripChecklistView({
       if (sendToLaundry) {
         const garmentIds = trip.packedGarments.map((g) => g.garmentId)
         laundryCount = await sendGarmentsToLaundry(garmentIds)
+      }
+
+      let addedClosetCount = 0
+      let nextBoughtOnTrip = trip.boughtOnTrip
+      const pendingClothing = (trip.boughtOnTrip ?? []).filter(
+        (item) => item.isClothing && !item.addedToCloset,
+      )
+      if (addBoughtToCloset && pendingClothing.length > 0) {
+        const addedIds = new Set<string>()
+        for (const item of pendingClothing) {
+          let detectedColor: GarmentColor = 'other'
+          if (item.photoData) {
+            detectedColor = await detectDominantGarmentColor(item.photoData).catch(
+              () => 'other',
+            )
+          }
+          const newGarment: Garment = {
+            id: createGarmentId(),
+            name: item.name,
+            category: 'top',
+            primaryColor: detectedColor,
+            warmth: 'light',
+            formality: 'casual',
+            rainSafe: false,
+            pattern: 'solid',
+            fit: 'regular',
+            imageData:
+              item.photoData ?? generateGarmentPlaceholderSvg('top', detectedColor),
+            isClean: true,
+            wearCount: 0,
+            isDemo,
+            createdAt: Date.now() + addedClosetCount,
+          }
+          await saveGarment(newGarment)
+          addedIds.add(item.id)
+          addedClosetCount += 1
+        }
+        nextBoughtOnTrip = (trip.boughtOnTrip ?? []).map((item) =>
+          addedIds.has(item.id) ? { ...item, addedToCloset: true } : item,
+        )
+      }
+
+      if (sendToLaundry || addedClosetCount > 0) {
         const refreshed = await getGarmentsByMode(isDemo)
         setGarments(refreshed)
       }
-      await persistTrip({ ...trip, status: 'completed' })
+
+      await persistTrip({
+        ...trip,
+        status: 'completed',
+        ...(nextBoughtOnTrip ? { boughtOnTrip: nextBoughtOnTrip } : {}),
+      })
+
+      const parts = ['Trip completed!']
       if (sendToLaundry) {
-        showNotice(
-          `Trip completed! ${laundryCount} garment${laundryCount === 1 ? '' : 's'} sent to laundry (+1 wear).`,
+        parts.push(
+          `${laundryCount} garment${laundryCount === 1 ? '' : 's'} sent to laundry (+1 wear).`,
         )
       } else {
-        showNotice('Trip completed! Closet laundry state unchanged.')
+        parts.push('Closet laundry state unchanged.')
       }
+      if (addedClosetCount > 0) {
+        parts.push(
+          `Added ${addedClosetCount} newly bought item${
+            addedClosetCount === 1 ? '' : 's'
+          } to your Closet.`,
+        )
+      }
+      showNotice(parts.join(' '))
     } finally {
       setBusyAction(false)
     }
@@ -332,26 +493,38 @@ export function TripChecklistView({
   }
 
   // --- Derived progress ---
+  const boughtItems = trip.boughtOnTrip ?? []
+  const pendingBoughtClothingCount = boughtItems.filter(
+    (b) => b.isClothing && !b.addedToCloset,
+  ).length
+
   const outboundGarmentReady = trip.packedGarments.filter(
     (g) => g.outboundPacked || g.wearingInTransit,
   ).length
   const outboundEssReady = trip.packedEssentials.filter((e) => e.outboundPacked).length
   const outboundNcReady = trip.travelNonClothing.filter((n) => n.outboundPacked).length
-  const totalItems =
+  const outboundTotalItems =
     trip.packedGarments.length +
     trip.packedEssentials.length +
     trip.travelNonClothing.length
   const outboundReadyCount = outboundGarmentReady + outboundEssReady + outboundNcReady
   const outboundPct =
-    totalItems > 0 ? Math.round((outboundReadyCount / totalItems) * 100) : 0
+    outboundTotalItems > 0
+      ? Math.round((outboundReadyCount / outboundTotalItems) * 100)
+      : 0
 
   const returnGarmentChecked = trip.packedGarments.filter((g) => g.returnChecked).length
   const returnEssChecked = trip.packedEssentials.filter((e) => e.returnChecked).length
   const returnNcChecked = trip.travelNonClothing.filter((n) => n.returnChecked).length
-  const returnCheckedCount = returnGarmentChecked + returnEssChecked + returnNcChecked
-  const returnMissingCount = totalItems - returnCheckedCount
+  const returnBoughtChecked = boughtItems.filter((b) => b.returnChecked).length
+  const returnTotalItems = outboundTotalItems + boughtItems.length
+  const returnCheckedCount =
+    returnGarmentChecked + returnEssChecked + returnNcChecked + returnBoughtChecked
+  const returnMissingCount = returnTotalItems - returnCheckedCount
   const returnPct =
-    totalItems > 0 ? Math.round((returnCheckedCount / totalItems) * 100) : 0
+    returnTotalItems > 0
+      ? Math.round((returnCheckedCount / returnTotalItems) * 100)
+      : 0
 
   const wearingHomeGarments = trip.packedGarments.filter(
     (g) => (g.wearingHome ?? g.wearingInTransit),
@@ -372,6 +545,9 @@ export function TripChecklistView({
   const visibleReturnNonClothing = missingOnly
     ? trip.travelNonClothing.filter((n) => !n.returnChecked)
     : trip.travelNonClothing
+  const visibleBoughtOnTrip = missingOnly
+    ? boughtItems.filter((b) => !b.returnChecked)
+    : boughtItems
 
   const statusBadge = getStatusBadge(trip.status)
 
@@ -382,7 +558,7 @@ export function TripChecklistView({
       <li
         key={item.garmentId}
         className={`flex items-center gap-3 px-3.5 py-2.5 transition-colors ${
-          item.returnChecked ? 'bg-emerald-50/40' : 'bg-white'
+          item.returnChecked ? 'bg-emerald-50/45' : 'bg-white'
         }`}
       >
         <button
@@ -394,41 +570,58 @@ export function TripChecklistView({
           }`}
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
-          <span
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-              item.returnChecked
-                ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-slate-300 bg-white text-transparent'
+          <div
+            className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border transition-colors ${
+              item.returnChecked ? 'border-emerald-300' : 'border-slate-200/80'
             }`}
           >
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-
-          {missing ? (
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50 text-amber-600">
-              <AlertCircle className="h-5 w-5" aria-hidden="true" />
-            </div>
-          ) : (
-            <GarmentThumb
-              garment={garment}
-              className={`h-12 w-12 shrink-0 rounded-xl border border-slate-200/80 ${
-                item.returnChecked ? 'opacity-65' : ''
-              }`}
-            />
-          )}
+            {missing ? (
+              <div className="flex h-full w-full items-center justify-center border border-dashed border-amber-300 bg-amber-50 text-amber-600">
+                <AlertCircle className="h-6 w-6" aria-hidden="true" />
+              </div>
+            ) : (
+              <GarmentThumb
+                garment={garment}
+                className={`h-full w-full transition-opacity ${
+                  item.returnChecked ? 'opacity-55' : ''
+                }`}
+              />
+            )}
+            {item.returnChecked && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center bg-emerald-600/20"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md">
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+              </span>
+            )}
+          </div>
 
           <div className="min-w-0 flex-1">
             <p
-              className={`truncate text-[13px] font-semibold ${
+              className={`truncate text-[13px] font-semibold transition-colors ${
                 item.returnChecked ? 'text-slate-500 line-through' : 'text-slate-900'
               }`}
             >
               {missing ? 'Removed from closet' : garment.name}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-slate-500">
-              {item.roleReason}
-              {missing ? ' · deleted garment' : ''}
-            </p>
+            <div
+              className={`mt-1 flex flex-wrap items-center gap-1.5 transition-opacity ${
+                item.returnChecked ? 'opacity-65' : ''
+              }`}
+            >
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                {item.roleReason}
+                {missing ? ' · deleted' : ''}
+              </span>
+              {item.returnChecked && (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                  Checked
+                </span>
+              )}
+            </div>
           </div>
         </button>
 
@@ -516,11 +709,29 @@ export function TripChecklistView({
                 {trip.destinationCity} · {trip.days}d · starts {trip.startDate}
               </p>
             </div>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge.className}`}
-            >
-              {statusBadge.label}
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge.className}`}
+              >
+                {statusBadge.label}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+            <span className="text-[11px] text-slate-500">
+              {boughtItems.length > 0
+                ? `${boughtItems.length} item${boughtItems.length === 1 ? '' : 's'} bought on trip`
+                : 'Picked up something while traveling?'}
             </span>
+            <button
+              type="button"
+              onClick={handleOpenBoughtForm}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200 transition-colors hover:bg-indigo-100"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Bought on Trip</span>
+            </button>
           </div>
         </div>
 
@@ -561,7 +772,7 @@ export function TripChecklistView({
                 : 'bg-slate-200 text-slate-600'
             }`}
           >
-            {outboundReadyCount}/{totalItems}
+            {outboundReadyCount}/{outboundTotalItems}
           </span>
         </button>
 
@@ -587,7 +798,7 @@ export function TripChecklistView({
                   : 'bg-slate-200 text-slate-600'
             }`}
           >
-            {returnCheckedCount}/{totalItems}
+            {returnCheckedCount}/{returnTotalItems}
           </span>
         </button>
       </div>
@@ -599,7 +810,7 @@ export function TripChecklistView({
           <section className="rounded-2xl border border-slate-200 bg-white p-3.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-900">
-                {outboundReadyCount} of {totalItems} items ready
+                {outboundReadyCount} of {outboundTotalItems} items ready
               </span>
               <span className="font-bold tabular-nums text-indigo-700">
                 {outboundPct}%
@@ -653,50 +864,73 @@ export function TripChecklistView({
                       }`}
                       className="flex min-w-0 flex-1 items-center gap-3 text-left"
                     >
-                      <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                          ready
-                            ? item.wearingInTransit
-                              ? 'border-sky-600 bg-sky-600 text-white'
-                              : 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-300 bg-white text-transparent'
+                      <div
+                        className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border transition-colors ${
+                          item.wearingInTransit
+                            ? 'border-sky-300'
+                            : item.outboundPacked
+                              ? 'border-emerald-300'
+                              : 'border-slate-200/80'
                         }`}
                       >
-                        {item.wearingInTransit ? (
-                          <Shirt className="h-3 w-3" aria-hidden="true" />
+                        {missing ? (
+                          <div className="flex h-full w-full items-center justify-center border border-dashed border-amber-300 bg-amber-50 text-amber-600">
+                            <AlertCircle className="h-6 w-6" aria-hidden="true" />
+                          </div>
                         ) : (
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <GarmentThumb
+                            garment={garment}
+                            className={`h-full w-full transition-opacity ${
+                              ready ? 'opacity-55' : ''
+                            }`}
+                          />
                         )}
-                      </span>
-
-                      {missing ? (
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50 text-amber-600">
-                          <AlertCircle className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                      ) : (
-                        <GarmentThumb
-                          garment={garment}
-                          className={`h-12 w-12 shrink-0 rounded-xl border border-slate-200/80 ${
-                            ready ? 'opacity-70' : ''
-                          }`}
-                        />
-                      )}
+                        {item.outboundPacked && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 flex items-center justify-center bg-emerald-600/20"
+                          >
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md">
+                              <Check className="h-4 w-4" strokeWidth={3} />
+                            </span>
+                          </span>
+                        )}
+                        {item.wearingInTransit && !item.outboundPacked && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 flex items-center justify-center bg-sky-600/20"
+                          >
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-600 text-white shadow-md">
+                              <Shirt className="h-3.5 w-3.5" />
+                            </span>
+                          </span>
+                        )}
+                      </div>
 
                       <div className="min-w-0 flex-1">
                         <p
-                          className={`truncate text-[13px] font-semibold ${
-                            ready ? 'text-slate-600' : 'text-slate-900'
+                          className={`truncate text-[13px] font-semibold transition-colors ${
+                            ready ? 'text-slate-500 line-through' : 'text-slate-900'
                           }`}
                         >
                           {missing ? 'Removed from closet' : garment.name}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <div
+                          className={`mt-1 flex flex-wrap items-center gap-1.5 transition-opacity ${
+                            ready ? 'opacity-65' : ''
+                          }`}
+                        >
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
                             {item.roleReason}
                           </span>
                           {item.outboundPacked && (
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                               In Bag
+                            </span>
+                          )}
+                          {item.wearingInTransit && (
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
+                              Wearing
                             </span>
                           )}
                           {missing && (
@@ -877,7 +1111,7 @@ export function TripChecklistView({
           <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-900">
-                Hotel Checkout Audit: {returnCheckedCount} of {totalItems} accounted for
+                Hotel Checkout Audit: {returnCheckedCount} of {returnTotalItems} accounted for
               </span>
               <span className="font-bold tabular-nums text-emerald-700">
                 {returnPct}%
@@ -964,12 +1198,12 @@ export function TripChecklistView({
             </section>
           )}
 
-          {/* Essentials */}
+          {/* Innerwear & Basics */}
           {visibleReturnEssentials.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
               <div className="border-b border-slate-100 bg-slate-50/80 px-3.5 py-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Essentials ({visibleReturnEssentials.length})
+                  Innerwear &amp; Basics ({visibleReturnEssentials.length})
                 </h3>
               </div>
               <ul className="divide-y divide-slate-100">
@@ -1009,12 +1243,12 @@ export function TripChecklistView({
             </section>
           )}
 
-          {/* Non-Clothing Return Check */}
+          {/* Non-Clothing Essentials */}
           {visibleReturnNonClothing.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
               <div className="border-b border-slate-100 bg-slate-50/80 px-3.5 py-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Chargers, Docs &amp; Extras ({visibleReturnNonClothing.length})
+                  Non-Clothing Essentials ({visibleReturnNonClothing.length})
                 </h3>
               </div>
               <ul className="divide-y divide-slate-100">
@@ -1054,6 +1288,254 @@ export function TripChecklistView({
             </section>
           )}
 
+          {/* Bought on Trip — Don't Leave Behind */}
+          <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+            <div className="flex items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/70 px-3.5 py-2.5">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-indigo-900">
+                <ShoppingBag className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                <span>
+                  Bought on Trip — Don&apos;t Leave Behind ({visibleBoughtOnTrip.length})
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  boughtFormOpen ? handleResetBoughtForm() : setBoughtFormOpen(true)
+                }
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-1 text-[10px] font-semibold text-white transition-colors hover:bg-indigo-700"
+              >
+                {boughtFormOpen ? (
+                  <>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span>Close</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    <span>Bought on Trip</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {boughtFormOpen && (
+              <form
+                onSubmit={handleAddBoughtItem}
+                className="space-y-3 border-b border-indigo-100 bg-indigo-50/30 p-3.5"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-dashed border-indigo-300 bg-white">
+                    {boughtPhoto ? (
+                      <>
+                        <img
+                          src={boughtPhoto}
+                          alt="New trip purchase preview"
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setBoughtPhoto(null)}
+                          aria-label="Remove photo"
+                          className="absolute right-0.5 top-0.5 rounded-full bg-slate-900/75 p-0.5 text-white hover:bg-slate-900"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => boughtFileInputRef.current?.click()}
+                        disabled={boughtCompressing}
+                        className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-indigo-600 hover:bg-indigo-50"
+                      >
+                        {boughtCompressing ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Camera className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        <span className="text-[9px] font-semibold">Photo</span>
+                      </button>
+                    )}
+                    <input
+                      ref={boughtFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleBoughtPhotoChange(e)}
+                      className="hidden"
+                    />
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <input
+                      type="text"
+                      value={boughtName}
+                      onChange={(e) => {
+                        setBoughtName(e.target.value)
+                        if (boughtError) setBoughtError(null)
+                      }}
+                      placeholder="e.g., Linen Souvenir Shirt, Leather Belt"
+                      aria-label="Bought item name"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => boughtFileInputRef.current?.click()}
+                      disabled={boughtCompressing}
+                      className="text-[11px] font-semibold text-indigo-700 hover:underline disabled:opacity-50"
+                    >
+                      {boughtPhoto ? 'Change photo' : 'Add optional photo (auto-compressed)'}
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={boughtIsClothing}
+                    onChange={(e) => setBoughtIsClothing(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                  />
+                  <span className="font-medium">
+                    This is clothing (add to my Closet after trip)
+                  </span>
+                </label>
+
+                {boughtError && (
+                  <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700 ring-1 ring-rose-200">
+                    {boughtError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetBoughtForm}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={boughtCompressing}
+                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add Item</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {visibleBoughtOnTrip.length === 0 ? (
+              <p className="px-3.5 py-4 text-center text-xs text-slate-500">
+                {boughtItems.length > 0 && missingOnly
+                  ? 'All bought items are accounted for!'
+                  : 'No mid-trip purchases yet. Tap "+ Bought on Trip" to track shopping & souvenirs.'}
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {visibleBoughtOnTrip.map((item) => (
+                  <li
+                    key={item.id}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 transition-colors ${
+                      item.returnChecked ? 'bg-emerald-50/45' : 'bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggleReturnBought(item.id)}
+                      aria-pressed={item.returnChecked}
+                      aria-label={`Mark ${item.name} as ${
+                        item.returnChecked ? 'not accounted for' : 'accounted for'
+                      }`}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    >
+                      <div
+                        className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border transition-colors ${
+                          item.returnChecked ? 'border-emerald-300' : 'border-indigo-200'
+                        }`}
+                      >
+                        {item.photoData ? (
+                          <img
+                            src={item.photoData}
+                            alt={item.name}
+                            loading="lazy"
+                            className={`h-full w-full object-cover transition-opacity ${
+                              item.returnChecked ? 'opacity-55' : ''
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className={`flex h-full w-full items-center justify-center bg-indigo-50 text-indigo-500 transition-opacity ${
+                              item.returnChecked ? 'opacity-55' : ''
+                            }`}
+                          >
+                            <ShoppingBag className="h-6 w-6" aria-hidden="true" />
+                          </div>
+                        )}
+                        {item.returnChecked && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 flex items-center justify-center bg-emerald-600/20"
+                          >
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md">
+                              <Check className="h-4 w-4" strokeWidth={3} />
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-[13px] font-semibold transition-colors ${
+                            item.returnChecked
+                              ? 'text-slate-500 line-through'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          {item.name}
+                        </p>
+                        <div
+                          className={`mt-1 flex flex-wrap items-center gap-1.5 transition-opacity ${
+                            item.returnChecked ? 'opacity-65' : ''
+                          }`}
+                        >
+                          {item.addedToCloset ? (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              Added to Closet
+                            </span>
+                          ) : item.isClothing ? (
+                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+                              Clothing · saves to Closet
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                              Souvenir / Other
+                            </span>
+                          )}
+                          {item.returnChecked && (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              Accounted
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveBoughtItem(item.id)}
+                      aria-label={`Remove ${item.name}`}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           {/* Complete Trip Card */}
           <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             {trip.status === 'completed' ? (
@@ -1068,6 +1550,26 @@ export function TripChecklistView({
               </div>
             ) : (
               <>
+                {pendingBoughtClothingCount > 0 && (
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5">
+                    <input
+                      type="checkbox"
+                      checked={addBoughtToCloset}
+                      onChange={(e) => setAddBoughtToCloset(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-indigo-300 accent-indigo-600"
+                    />
+                    <span className="text-xs leading-snug text-indigo-950">
+                      <span className="font-semibold">
+                        Add {pendingBoughtClothingCount} newly bought clothing item
+                        {pendingBoughtClothingCount === 1 ? '' : 's'} to my Closet
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-indigo-700">
+                        Keeps compressed photo and auto-detects dominant color locally.
+                      </span>
+                    </span>
+                  </label>
+                )}
+
                 <label className="flex cursor-pointer items-start gap-2.5">
                   <input
                     type="checkbox"
