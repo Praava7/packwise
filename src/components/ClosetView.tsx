@@ -167,7 +167,7 @@ export function ClosetView({
 
   return (
     <div className="relative flex flex-1 flex-col">
-      <div className="flex-1 space-y-4 px-4 pb-24 pt-4 md:px-5">
+      <div className="flex-1 space-y-4 px-4 pb-28 pt-4 md:px-5">
         {/* Dual-mode switcher banner */}
         {isDemo ? (
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-3">
@@ -260,34 +260,34 @@ export function ClosetView({
             {essentials.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-2.5 py-2"
+                className="flex min-w-0 flex-col gap-1.5 rounded-xl bg-slate-50 px-2.5 py-2"
               >
-                <div className="min-w-0 leading-tight">
-                  <p className="truncate text-xs font-medium text-slate-800">
-                    {item.label}
-                  </p>
-                  <p className="text-[11px] tabular-nums text-slate-500">
+                <p className="text-xs font-medium leading-tight text-slate-800">
+                  {item.label}
+                </p>
+                <div className="flex items-center justify-between gap-1.5">
+                  <p className="whitespace-nowrap text-[11px] tabular-nums text-slate-500">
                     {item.cleanCount}/{item.ownedCount} clean
                   </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleAdjustEssential(item.id, -1)}
-                    disabled={item.ownedCount <= 0}
-                    aria-label={`Decrease ${item.label}`}
-                    className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAdjustEssential(item.id, 1)}
-                    aria-label={`Increase ${item.label}`}
-                    className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-white transition-colors hover:bg-slate-800"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleAdjustEssential(item.id, -1)}
+                      disabled={item.ownedCount <= 0}
+                      aria-label={`Decrease ${item.label}`}
+                      className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAdjustEssential(item.id, 1)}
+                      aria-label={`Increase ${item.label}`}
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-white transition-colors hover:bg-slate-800"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
