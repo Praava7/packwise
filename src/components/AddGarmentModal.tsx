@@ -1,5 +1,5 @@
 import { ImagePlus, Loader2, Sparkles, Trash2, X } from 'lucide-react'
-import { useRef, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type ChangeEvent } from 'react'
 import { generateGarmentPlaceholderSvg } from '../data/demoCloset'
 import {
   CATEGORY_OPTIONS,
@@ -17,8 +17,11 @@ import {
   detectDominantGarmentColor,
 } from '../utils/imageCompress'
 import { getGeminiApiKey, getGeminiModel } from '../utils/settingsStore'
-import { ApiKeyGuideModal } from './ApiKeyGuideModal'
 import { GarmentTagForm, type GarmentTagValues } from './GarmentTagForm'
+
+const ApiKeyGuideModal = lazy(() =>
+  import('./ApiKeyGuideModal').then((m) => ({ default: m.ApiKeyGuideModal })),
+)
 
 interface QueueItem {
   key: string
@@ -422,14 +425,16 @@ export function AddGarmentModal({
       </div>
 
       {guideOpen && (
-        <ApiKeyGuideModal
-          onClose={() => setGuideOpen(false)}
-          onGoToSettings={() => {
-            setGuideOpen(false)
-            onClose()
-            onOpenSettings?.()
-          }}
-        />
+        <Suspense fallback={null}>
+          <ApiKeyGuideModal
+            onClose={() => setGuideOpen(false)}
+            onGoToSettings={() => {
+              setGuideOpen(false)
+              onClose()
+              onOpenSettings?.()
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

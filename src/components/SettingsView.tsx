@@ -20,7 +20,7 @@ import {
   Upload,
   User,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { DEMO_ITEM_COUNT, seedDemoCloset } from '../data/demoCloset'
 import {
   COLOR_PALETTE,
@@ -66,8 +66,14 @@ import {
   type SkinUndertone,
   type StyleProfile,
 } from '../utils/settingsStore'
-import { ApiKeyGuideModal } from './ApiKeyGuideModal'
-import { WardrobeInsightsModal } from './WardrobeInsightsModal'
+const ApiKeyGuideModal = lazy(() =>
+  import('./ApiKeyGuideModal').then((m) => ({ default: m.ApiKeyGuideModal })),
+)
+const WardrobeInsightsModal = lazy(() =>
+  import('./WardrobeInsightsModal').then((m) => ({
+    default: m.WardrobeInsightsModal,
+  })),
+)
 
 interface SettingsViewProps {
   mode: WorkspaceMode
@@ -508,8 +514,8 @@ export function SettingsView({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="min-w-0">
+        <div className="flex flex-nowrap items-center justify-between gap-3 pt-1">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-slate-900">Personal &amp; Beta Tools</p>
             <p className="text-[11px] text-slate-500">
               Expands Style Profile and optional personal styling aids.
@@ -1411,28 +1417,32 @@ export function SettingsView({
       )}
 
       {insightsOpen && (
-        <WardrobeInsightsModal
-          mode={mode}
-          onClose={() => setInsightsOpen(false)}
-          onOpenSettings={() => setInsightsOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <WardrobeInsightsModal
+            mode={mode}
+            onClose={() => setInsightsOpen(false)}
+            onOpenSettings={() => setInsightsOpen(false)}
+          />
+        </Suspense>
       )}
 
       {guideOpen && (
-        <ApiKeyGuideModal
-          onClose={() => setGuideOpen(false)}
-          ctaLabel="Paste Key Below"
-          onGoToSettings={() => {
-            setGuideOpen(false)
-            window.setTimeout(() => {
-              apiKeyInputRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center',
-              })
-              apiKeyInputRef.current?.focus()
-            }, 80)
-          }}
-        />
+        <Suspense fallback={null}>
+          <ApiKeyGuideModal
+            onClose={() => setGuideOpen(false)}
+            ctaLabel="Paste Key Below"
+            onGoToSettings={() => {
+              setGuideOpen(false)
+              window.setTimeout(() => {
+                apiKeyInputRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'center',
+                })
+                apiKeyInputRef.current?.focus()
+              }, 80)
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

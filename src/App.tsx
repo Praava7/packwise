@@ -1,15 +1,35 @@
 import { CalendarCheck, Luggage, Settings, Shirt, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ClosetView } from './components/ClosetView'
-import { PackView } from './components/PackView'
-import { SettingsView } from './components/SettingsView'
-import { TodayView } from './components/TodayView'
-import { TripChecklistView } from './components/TripChecklistView'
+import { PwaUpdateBanner } from './components/PwaUpdateBanner'
 import {
   getWorkspaceMode,
   setWorkspaceMode,
   type WorkspaceMode,
 } from './db/wardrobeDb'
+
+const PackView = lazy(() =>
+  import('./components/PackView').then((m) => ({ default: m.PackView })),
+)
+const TodayView = lazy(() =>
+  import('./components/TodayView').then((m) => ({ default: m.TodayView })),
+)
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+)
+const TripChecklistView = lazy(() =>
+  import('./components/TripChecklistView').then((m) => ({
+    default: m.TripChecklistView,
+  })),
+)
+
+function ViewFallback() {
+  return (
+    <div className="flex flex-1 items-center justify-center p-10">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-slate-900" aria-label="Loading view" />
+    </div>
+  )
+}
 
 type TabId = 'closet' | 'pack' | 'today' | 'settings'
 
@@ -105,12 +125,14 @@ export default function App() {
 
         {activeChecklistTripId ? (
           <main className="flex flex-1 flex-col">
-            <TripChecklistView
-              key={`${mode}-${dataVersion}-${activeChecklistTripId}`}
-              tripId={activeChecklistTripId}
-              mode={mode}
-              onBack={() => setActiveChecklistTripId(null)}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <TripChecklistView
+                key={`${mode}-${dataVersion}-${activeChecklistTripId}`}
+                tripId={activeChecklistTripId}
+                mode={mode}
+                onBack={() => setActiveChecklistTripId(null)}
+              />
+            </Suspense>
           </main>
         ) : activeTab === 'closet' ? (
           <main className="flex flex-1 flex-col">
@@ -123,33 +145,40 @@ export default function App() {
           </main>
         ) : activeTab === 'pack' ? (
           <main className="flex flex-1 flex-col">
-            <PackView
-              key={`${mode}-${dataVersion}`}
-              mode={mode}
-              onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <PackView
+                key={`${mode}-${dataVersion}`}
+                mode={mode}
+                onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
+              />
+            </Suspense>
           </main>
         ) : activeTab === 'today' ? (
           <main className="flex flex-1 flex-col">
-            <TodayView
-              key={`${mode}-${dataVersion}`}
-              mode={mode}
-              onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
-              onGoToPack={() => handleSelectTab('pack')}
-              onGoToCloset={() => handleSelectTab('closet')}
-              onOpenSettings={() => handleSelectTab('settings')}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <TodayView
+                key={`${mode}-${dataVersion}`}
+                mode={mode}
+                onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
+                onGoToPack={() => handleSelectTab('pack')}
+                onGoToCloset={() => handleSelectTab('closet')}
+                onOpenSettings={() => handleSelectTab('settings')}
+              />
+            </Suspense>
           </main>
         ) : (
           <main className="flex flex-1 flex-col">
-            <SettingsView
-              key={mode}
-              mode={mode}
-              onSwitchMode={handleSwitchMode}
-              onDataRestored={handleDataRestored}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <SettingsView
+                mode={mode}
+                onSwitchMode={handleSwitchMode}
+                onDataRestored={handleDataRestored}
+              />
+            </Suspense>
           </main>
         )}
+
+        <PwaUpdateBanner />
 
         <nav
           aria-label="Primary navigation"

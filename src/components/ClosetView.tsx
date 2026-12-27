@@ -8,7 +8,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { DEMO_ITEM_COUNT, seedDemoCloset } from '../data/demoCloset'
 import {
   adjustEssentialCount,
@@ -31,7 +31,12 @@ import {
 import { AddGarmentModal } from './AddGarmentModal'
 import { GarmentDetailModal } from './GarmentDetailModal'
 import { WarmthIcon } from './GarmentTagForm'
-import { WardrobeInsightsModal } from './WardrobeInsightsModal'
+
+const WardrobeInsightsModal = lazy(() =>
+  import('./WardrobeInsightsModal').then((m) => ({
+    default: m.WardrobeInsightsModal,
+  })),
+)
 
 type CategoryFilter = 'all' | GarmentCategory
 
@@ -499,11 +504,13 @@ export function ClosetView({
       )}
 
       {insightsOpen && (
-        <WardrobeInsightsModal
-          mode={mode}
-          onClose={() => setInsightsOpen(false)}
-          onOpenSettings={onOpenSettings}
-        />
+        <Suspense fallback={null}>
+          <WardrobeInsightsModal
+            mode={mode}
+            onClose={() => setInsightsOpen(false)}
+            onOpenSettings={onOpenSettings}
+          />
+        </Suspense>
       )}
     </div>
   )

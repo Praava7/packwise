@@ -16,7 +16,7 @@ import {
   WashingMachine,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { seedDemoCloset } from '../data/demoCloset'
 import {
   adjustEssentialCleanCount,
@@ -58,8 +58,11 @@ import {
   getGeminiModel,
   getStyleProfile,
 } from '../utils/settingsStore'
-import { ApiKeyGuideModal } from './ApiKeyGuideModal'
 import { CityAutocomplete, GarmentThumb } from './PackView'
+
+const ApiKeyGuideModal = lazy(() =>
+  import('./ApiKeyGuideModal').then((m) => ({ default: m.ApiKeyGuideModal })),
+)
 
 interface UndoWornSnapshot {
   garmentStates: { id: string; isClean: boolean; wearCount: number }[]
@@ -982,13 +985,15 @@ export function TodayView({
       )}
 
       {guideOpen && (
-        <ApiKeyGuideModal
-          onClose={() => setGuideOpen(false)}
-          onGoToSettings={() => {
-            setGuideOpen(false)
-            onOpenSettings?.()
-          }}
-        />
+        <Suspense fallback={null}>
+          <ApiKeyGuideModal
+            onClose={() => setGuideOpen(false)}
+            onGoToSettings={() => {
+              setGuideOpen(false)
+              onOpenSettings?.()
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

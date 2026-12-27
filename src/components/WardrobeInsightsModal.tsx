@@ -10,7 +10,7 @@ import {
   PackageOpen,
   Settings,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
   getGarmentImageSrc,
   getGarmentsByMode,
@@ -30,7 +30,9 @@ import {
   getGeminiModel,
   getStyleProfile,
 } from '../utils/settingsStore'
-import { ApiKeyGuideModal } from './ApiKeyGuideModal'
+const ApiKeyGuideModal = lazy(() =>
+  import('./ApiKeyGuideModal').then((m) => ({ default: m.ApiKeyGuideModal })),
+)
 
 interface WardrobeInsightsModalProps {
   mode: WorkspaceMode
@@ -424,14 +426,16 @@ export function WardrobeInsightsModal({
       </div>
 
       {guideOpen && (
-        <ApiKeyGuideModal
-          onClose={() => setGuideOpen(false)}
-          onGoToSettings={() => {
-            setGuideOpen(false)
-            onClose()
-            onOpenSettings()
-          }}
-        />
+        <Suspense fallback={null}>
+          <ApiKeyGuideModal
+            onClose={() => setGuideOpen(false)}
+            onGoToSettings={() => {
+              setGuideOpen(false)
+              onClose()
+              onOpenSettings()
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )
