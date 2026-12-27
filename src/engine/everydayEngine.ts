@@ -1,5 +1,6 @@
 import type { Garment, GarmentFormality } from '../db/wardrobeDb'
-import { scoreOutfitHarmony } from './colorHarmony'
+import type { StyleProfile } from '../utils/settingsStore'
+import { scoreOutfitComplete } from './colorHarmony'
 
 export type EverydayOccasion = GarmentFormality
 
@@ -108,6 +109,7 @@ export function generateEverydayOutfits(
   garments: readonly Garment[],
   weather: EverydayWeather,
   occasion: EverydayOccasion,
+  styleProfile?: StyleProfile,
 ): EverydayEngineResult {
   const cleanGarments = garments.filter((g) => g.isClean)
   const cleanCount = cleanGarments.length
@@ -143,8 +145,23 @@ export function generateEverydayOutfits(
   const isRainy = weather.rainProb >= 50
   const needsOuterwear = isCold || isRainy
 
+  // Wear-freshness rotation: gently penalize high wearCount relative to clean low-wear items.
+  const wearCounts = cleanGarments.map((g) => g.wearCount)
+  const minWear = Math.min(...wearCounts)
+  const maxWear = Math.max(...wearCounts)
+  const wearSpread = maxWear - minWear
+
+  const freshnessPenalty = (g: Garment): number => {
+    const relativePenalty =
+      wearSpread > 0 ? ((g.wearCount - minWear) / wearSpread) * 10 : 0
+    return relativePenalty + Math.min(g.wearCount * 0.4, 4)
+  }
+
   const scoreSingle = (g: Garment) =>
-    occasionScore(g, occasion) + warmthScore(g, avgTempC) + rainScore(g, isRainy) - Math.min(g.wearCount * 0.5, 6)
+    occasionScore(g, occasion) +
+    warmthScore(g, avgTempC) +
+    rainScore(g, isRainy) -
+    freshnessPenalty(g)
 
   const rankedTops = [...tops].sort((a, b) => scoreSingle(b) - scoreSingle(a)).slice(0, 6)
   const rankedBottoms = [...bottoms].sort((a, b) => scoreSingle(b) - scoreSingle(a)).slice(0, 5)
@@ -165,18 +182,18 @@ export function generateEverydayOutfits(
 
         for (const outer of outerChoices) {
           const baseItems: Garment[] = outer ? [top, bottom, outer, shoe] : [top, bottom, shoe]
-          const baseHarmony = scoreOutfitHarmony(baseItems)
+          const baseComplete = scoreOutfitComplete(baseItems, styleProfile)
 
-          // Optionally attach best matching accessory if it doesn't hurt harmony.
+          // Optionally attach best matching accessory if it doesn't hurt score.
           let chosenAccessory: Garment | null = null
-          let finalHarmony = baseHarmony
+          let finalComplete = baseComplete
           if (rankedAccessories.length > 0) {
             for (const acc of rankedAccessories) {
-              const withAcc = scoreOutfitHarmony([...baseItems, acc])
-              if (withAcc.score >= baseHarmony.score - 2) {
-                if (!chosenAccessory || withAcc.score > finalHarmony.score) {
+              const withAcc = scoreOutfitComplete([...baseItems, acc], styleProfile)
+              if (withAcc.score >= baseComplete.score - 2) {
+                if (!chosenAccessory || withAcc.score > finalComplete.score) {
                   chosenAccessory = acc
-                  finalHarmony = withAcc
+                  finalComplete = withAcc
                 }
               }
             }
@@ -189,15 +206,18 @@ export function generateEverydayOutfits(
 
           const fitTotal = finalItems.reduce((sum, g) => sum + scoreSingle(g), 0)
           const avgFit = fitTotal / finalItems.length
-          const combinedScore = finalHarmony.score * 0.65 + avgFit * 2.2
+          const avgWearPenalty =
+            finalItems.reduce((sum, g) => sum + freshnessPenalty(g), 0) / finalItems.length
+          const combinedScore =
+            finalComplete.score * 0.65 + avgFit * 2.2 - avgWearPenalty * 0.8
 
           const hasRainSafe = finalItems.some((g) => g.rainSafe && (g.category === 'outerwear' || g.category === 'footwear'))
           candidates.push({
             id,
             garmentIds: finalItems.map((g) => g.id),
             garments: finalItems,
-            score: finalHarmony.score,
-            colorNote: finalHarmony.colorNote,
+            score: finalComplete.score,
+            colorNote: finalComplete.note,
             reasonNote: buildReasonNote(occasion, isCold, isRainy, Boolean(outer), hasRainSafe),
             hasOuterwear: Boolean(outer),
             hasAccessory: Boolean(chosenAccessory),

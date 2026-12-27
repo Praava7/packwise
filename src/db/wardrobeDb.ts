@@ -24,6 +24,10 @@ export type GarmentWarmth = 'light' | 'medium' | 'heavy'
 
 export type GarmentFormality = 'casual' | 'smart_casual' | 'formal' | 'active'
 
+export type GarmentPattern = 'solid' | 'striped' | 'checked' | 'printed'
+
+export type GarmentFit = 'slim' | 'regular' | 'relaxed' | 'tailored'
+
 export type EssentialId =
   | 'boxers'
   | 'socks'
@@ -108,6 +112,8 @@ export interface Garment {
   warmth: GarmentWarmth
   formality: GarmentFormality
   rainSafe: boolean
+  pattern?: GarmentPattern
+  fit?: GarmentFit
   imageData: string | Blob
   isClean: boolean
   wearCount: number
@@ -165,6 +171,44 @@ export const FORMALITY_OPTIONS: readonly {
   { value: 'formal', label: 'Formal', shortLabel: 'Formal' },
   { value: 'active', label: 'Active', shortLabel: 'Active' },
 ]
+
+export const PATTERN_OPTIONS: readonly {
+  value: GarmentPattern
+  label: string
+}[] = [
+  { value: 'solid', label: 'Solid' },
+  { value: 'striped', label: 'Striped' },
+  { value: 'checked', label: 'Checked' },
+  { value: 'printed', label: 'Printed' },
+]
+
+export const FIT_OPTIONS: readonly {
+  value: GarmentFit
+  label: string
+}[] = [
+  { value: 'slim', label: 'Slim' },
+  { value: 'regular', label: 'Regular' },
+  { value: 'relaxed', label: 'Relaxed' },
+  { value: 'tailored', label: 'Tailored' },
+]
+
+export function getGarmentPattern(garment: Pick<Garment, 'pattern'>): GarmentPattern {
+  return garment.pattern === 'striped' ||
+    garment.pattern === 'checked' ||
+    garment.pattern === 'printed' ||
+    garment.pattern === 'solid'
+    ? garment.pattern
+    : 'solid'
+}
+
+export function getGarmentFit(garment: Pick<Garment, 'fit'>): GarmentFit {
+  return garment.fit === 'slim' ||
+    garment.fit === 'regular' ||
+    garment.fit === 'relaxed' ||
+    garment.fit === 'tailored'
+    ? garment.fit
+    : 'regular'
+}
 
 export const DEFAULT_ESSENTIALS: readonly Essential[] = [
   { id: 'boxers', label: 'Boxers', ownedCount: 0, cleanCount: 0 },

@@ -7,7 +7,8 @@ import type {
   SuggestedOutfit,
   WeatherSnapshot,
 } from '../db/wardrobeDb'
-import { isNeutralColor, scoreOutfitHarmony } from './colorHarmony'
+import { isNeutralColor, scoreOutfitComplete } from './colorHarmony'
+import type { StyleProfile } from '../utils/settingsStore'
 
 export interface PackingInput {
   garments: Garment[]
@@ -17,6 +18,7 @@ export interface PackingInput {
   fancyNights: number
   hasActiveOutdoor: boolean
   weather: WeatherSnapshot
+  styleProfile?: StyleProfile
 }
 
 export interface EssentialRequirement {
@@ -173,12 +175,13 @@ export interface OutfitGenerationOptions {
   fancyNights: number
   hasActiveOutdoor: boolean
   weather: WeatherSnapshot
+  styleProfile?: StyleProfile
 }
 
 export function generateSuggestedOutfits(
   packedGarments: readonly PackedGarment[],
   garmentsById: ReadonlyMap<string, Garment>,
-  { days, fancyNights, hasActiveOutdoor, weather }: OutfitGenerationOptions,
+  { days, fancyNights, hasActiveOutdoor, weather, styleProfile }: OutfitGenerationOptions,
 ): SuggestedOutfit[] {
   const packedItems = packedGarments
     .map((p) => garmentsById.get(p.garmentId))
@@ -216,10 +219,28 @@ export function generateSuggestedOutfits(
     if (!top || pool.length === 1) return pool[dayIdx % pool.length]
     const scored = pool.map((b, idx) => ({
       bottom: b,
-      score: scoreOutfitHarmony([top, b]).score - (idx === dayIdx % pool.length ? -3 : 0),
+      score:
+        scoreOutfitComplete([top, b], styleProfile).score -
+        (idx === dayIdx % pool.length ? -3 : 0),
     }))
     scored.sort((a, b) => b.score - a.score)
     return scored[0].bottom
+  }
+
+  const pickBestAddition = (
+    current: Garment[],
+    candidates: Garment[],
+    preferredIdx = 0,
+  ): Garment | undefined => {
+    if (candidates.length === 0) return undefined
+    const scored = candidates.map((cand, idx) => ({
+      cand,
+      score:
+        scoreOutfitComplete([...current, cand], styleProfile).score +
+        (idx === preferredIdx % candidates.length ? 2 : 0),
+    }))
+    scored.sort((a, b) => b.score - a.score)
+    return scored[0].cand
   }
 
   const outfits: SuggestedOutfit[] = []
@@ -247,12 +268,12 @@ export function generateSuggestedOutfits(
     if (top) chosen.push(top)
     if (bottom) chosen.push(bottom)
 
-    // Add outerwear when destination is cold or rainy (prefer rain-safe on rainy days).
+    // Add outerwear when destination is cold or rainy (prefer rain-safe on rainy days, avoid clashes).
     if (outerwear.length > 0 && (isCold || isRainy)) {
       const outerPool = isRainy
         ? [...outerwear].sort((a, b) => Number(b.rainSafe) - Number(a.rainSafe))
         : outerwear
-      const layer = outerPool[dayIdx % outerPool.length]
+      const layer = pickBestAddition(chosen, outerPool, dayIdx)
       if (layer) chosen.push(layer)
     }
 
@@ -261,11 +282,21 @@ export function generateSuggestedOutfits(
     }
 
     if (accessories.length > 0) {
-      const casualAcc = accessories.find((a) => !isDressy(a)) ?? (isCold ? accessories[0] : undefined)
-      if (casualAcc) chosen.push(casualAcc)
+      const accPool = accessories.filter((a) => !isDressy(a))
+      const eligibleAcc = accPool.length > 0 ? accPool : isCold ? accessories : []
+      if (eligibleAcc.length > 0) {
+        const bestAcc = pickBestAddition(chosen, eligibleAcc)
+        if (
+          bestAcc &&
+          scoreOutfitComplete([...chosen, bestAcc], styleProfile).score >=
+            scoreOutfitComplete(chosen, styleProfile).score - 5
+        ) {
+          chosen.push(bestAcc)
+        }
+      }
     }
 
-    const harmony = scoreOutfitHarmony(chosen)
+    const complete = scoreOutfitComplete(chosen, styleProfile)
     const occasion =
       day === 1
         ? 'Arrival / Day'
@@ -277,7 +308,7 @@ export function generateSuggestedOutfits(
       day,
       occasion,
       garmentIds: chosen.map((g) => g.id),
-      colorNote: `${harmony.colorNote} (${harmony.score})`,
+      colorNote: `${complete.note} (${complete.score})`,
     })
   }
 
@@ -290,19 +321,31 @@ export function generateSuggestedOutfits(
     if (top) chosen.push(top)
     if (bottom) chosen.push(bottom)
 
-    const dressOuter = outerwear.find((o) => isDressy(o))
-    if (dressOuter) chosen.push(dressOuter)
+    const dressOuters = outerwear.filter((o) => isDressy(o))
+    if (dressOuters.length > 0) {
+      const bestOuter = pickBestAddition(chosen, dressOuters)
+      if (bestOuter) chosen.push(bestOuter)
+    }
 
     if (dressyFootwear[0]) chosen.push(dressyFootwear[0])
-    const dressAcc = accessories.find((a) => isDressy(a))
-    if (dressAcc) chosen.push(dressAcc)
+    const dressAccs = accessories.filter((a) => isDressy(a))
+    if (dressAccs.length > 0) {
+      const bestAcc = pickBestAddition(chosen, dressAccs)
+      if (
+        bestAcc &&
+        scoreOutfitComplete([...chosen, bestAcc], styleProfile).score >=
+          scoreOutfitComplete(chosen, styleProfile).score - 5
+      ) {
+        chosen.push(bestAcc)
+      }
+    }
 
-    const harmony = scoreOutfitHarmony(chosen)
+    const complete = scoreOutfitComplete(chosen, styleProfile)
     outfits.push({
       day: nightDay,
       occasion: fancyNights > 1 ? `Fancy Night ${n + 1}` : 'Fancy Night',
       garmentIds: chosen.map((g) => g.id),
-      colorNote: `${harmony.colorNote} (${harmony.score})`,
+      colorNote: `${complete.note} (${complete.score})`,
     })
   }
 
@@ -322,6 +365,7 @@ export function generatePackingPlan({
   fancyNights,
   hasActiveOutdoor,
   weather,
+  styleProfile,
 }: PackingInput): PackingResult {
   const safeDays = Math.max(1, Math.min(14, Math.round(days)))
   const safeFancy = Math.max(0, Math.min(safeDays, Math.round(fancyNights)))
@@ -443,13 +487,17 @@ export function generatePackingPlan({
   const baseBottomTarget = Math.max(1, Math.min(4, Math.ceil(safeDays / 3)))
   const selectedBottoms: Garment[] = []
 
+  // True Capsule Cross-Scoring: evaluate each candidate bottom against ALL selected tops together.
   const harmonyWithTops = (bottom: Garment): number => {
     if (selectedTops.length === 0) return isNeutralColor(bottom.primaryColor) ? 90 : 75
-    const sum = selectedTops.reduce(
-      (acc, top) => acc + scoreOutfitHarmony([top, bottom]).score,
-      0,
+    const scores = selectedTops.map(
+      (top) => scoreOutfitComplete([top, bottom], styleProfile).score,
     )
-    return sum / selectedTops.length
+    const avg = scores.reduce((acc, s) => acc + s, 0) / scores.length
+    const minScore = Math.min(...scores)
+    const strongPairs = scores.filter((s) => s >= 78).length
+    // Reward bottoms that mix cleanly across all tops (penalize weak worst-pair).
+    return avg * 0.75 + minScore * 0.25 + strongPairs * 2
   }
 
   if (safeFancy > 0) {
@@ -667,6 +715,7 @@ export function generatePackingPlan({
     fancyNights: safeFancy,
     hasActiveOutdoor,
     weather,
+    styleProfile,
   })
 
   // Packing insights

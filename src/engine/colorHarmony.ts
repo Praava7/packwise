@@ -1,4 +1,10 @@
-import type { Garment, GarmentColor } from '../db/wardrobeDb'
+import {
+  getGarmentFit,
+  getGarmentPattern,
+  type Garment,
+  type GarmentColor,
+} from '../db/wardrobeDb'
+import type { StyleProfile } from '../utils/settingsStore'
 
 const NEUTRAL_COLORS = new Set<GarmentColor>([
   'white',
@@ -15,9 +21,55 @@ const LOUD_ACCENTS = new Set<GarmentColor>(['blue', 'burgundy', 'green', 'olive'
 
 const STRONG_ACCENTS = new Set<GarmentColor>(['burgundy', 'green'])
 
+const WARM_UNDERTONE_COLORS = new Set<GarmentColor>([
+  'olive',
+  'beige',
+  'brown',
+  'burgundy',
+  'white',
+])
+
+const COOL_UNDERTONE_COLORS = new Set<GarmentColor>([
+  'navy',
+  'grey',
+  'blue',
+  'black',
+  'white',
+])
+
+const LIGHT_COLORS = new Set<GarmentColor>(['white', 'beige'])
+const DARK_COLORS = new Set<GarmentColor>([
+  'black',
+  'navy',
+  'brown',
+  'burgundy',
+  'olive',
+])
+const STRUCTURED_DARK_NEUTRALS = new Set<GarmentColor>([
+  'black',
+  'navy',
+  'grey',
+  'brown',
+  'olive',
+])
+
 export interface HarmonyResult {
   score: number
   colorNote: string
+}
+
+export interface CompleteOutfitScore {
+  score: number
+  note: string
+}
+
+export type ScoreableGarment = Pick<Garment, 'category' | 'primaryColor'> &
+  Partial<Pick<Garment, 'pattern' | 'fit' | 'formality'>>
+
+function colorBucket(color: GarmentColor): 'light' | 'dark' | 'mid' {
+  if (LIGHT_COLORS.has(color)) return 'light'
+  if (DARK_COLORS.has(color)) return 'dark'
+  return 'mid'
 }
 
 export function isNeutralColor(color: GarmentColor): boolean {
@@ -139,4 +191,150 @@ export function scoreOutfitHarmony(
     notes.sort((a, b) => b.priority - a.priority)[0]?.text ?? 'Balanced classic palette'
 
   return { score: clamped, colorNote: bestNote }
+}
+
+/**
+ * Full stylist scorer combining color harmony, undertone/contrast alignment,
+ * pattern-clash guarding, and silhouette/body-proportion rules.
+ * Safe for legacy garments missing `pattern`, `fit`, or `formality`.
+ */
+export function scoreOutfitComplete(
+  garments: readonly ScoreableGarment[],
+  styleProfile?: Partial<StyleProfile>,
+): CompleteOutfitScore {
+  if (garments.length === 0) {
+    return { score: 0, note: 'No pieces selected' }
+  }
+  if (garments.length === 1) {
+    return { score: 80, note: 'Solo staple' }
+  }
+
+  const harmony = scoreOutfitHarmony(garments)
+  let score = harmony.score
+  const notes: { priority: number; text: string }[] = [
+    { priority: 5, text: harmony.colorNote },
+  ]
+
+  // Preserve high-priority clash warnings from base color harmony.
+  const hasBaseClash =
+    harmony.colorNote.includes('clash') || harmony.colorNote.includes('Competing')
+  if (hasBaseClash) {
+    notes.push({ priority: 10, text: harmony.colorNote })
+  } else if (harmony.colorNote.includes('Two loud accents')) {
+    notes.push({ priority: 9, text: harmony.colorNote })
+  }
+
+  const tops = garments.filter((g) => g.category === 'top')
+  const bottoms = garments.filter((g) => g.category === 'bottom')
+  const outerwear = garments.filter((g) => g.category === 'outerwear')
+  const upperFaceItems = [...tops, ...outerwear]
+  const primaryTop = tops[0]
+  const primaryBottom = bottoms[0]
+
+  // 1. Undertone alignment (check items worn near face).
+  const undertone = styleProfile?.skinUndertone ?? 'unsure'
+  if (undertone === 'warm' && upperFaceItems.some((g) => WARM_UNDERTONE_COLORS.has(g.primaryColor))) {
+    score += 5
+    notes.push({ priority: 6, text: 'Flatters warm undertone' })
+  } else if (
+    undertone === 'cool' &&
+    upperFaceItems.some((g) => COOL_UNDERTONE_COLORS.has(g.primaryColor))
+  ) {
+    score += 5
+    notes.push({ priority: 6, text: 'Flatters cool undertone' })
+  }
+
+  // Contrast pairing check between primary upper piece and primary bottom.
+  const contrastAnchor = primaryTop ?? outerwear[0]
+  let isCrispContrast = false
+  let isTonalPairing = false
+  if (contrastAnchor && primaryBottom) {
+    const upperBucket = colorBucket(contrastAnchor.primaryColor)
+    const lowerBucket = colorBucket(primaryBottom.primaryColor)
+    isCrispContrast =
+      (upperBucket === 'light' && lowerBucket === 'dark') ||
+      (upperBucket === 'dark' && lowerBucket === 'light')
+    isTonalPairing = upperBucket === lowerBucket && !hasBaseClash
+  }
+
+  const contrastPref = styleProfile?.contrastLevel ?? 'unsure'
+  if (contrastPref === 'high' && isCrispContrast) {
+    score += 6
+    notes.push({ priority: 7, text: 'Crisp high-contrast frame' })
+  } else if (contrastPref === 'low' && isTonalPairing) {
+    score += 6
+    notes.push({ priority: 7, text: 'Tonal low-contrast harmony' })
+  }
+
+  // 2. Pattern-clash guard.
+  const patternedItems = garments.filter((g) => getGarmentPattern(g) !== 'solid')
+  const solidCount = garments.length - patternedItems.length
+  if (patternedItems.length >= 2) {
+    score -= 25
+    notes.push({ priority: 12, text: 'Pattern clash — pair with solid' })
+  } else if (patternedItems.length === 1 && solidCount >= 1) {
+    score += 5
+    notes.push({ priority: 6, text: 'Pattern anchored by solids' })
+  }
+
+  // 3. Silhouette & body-proportion math.
+  const isActiveOutfit =
+    (primaryTop?.formality === 'active' || primaryBottom?.formality === 'active') &&
+    garments.every((g) => g.formality === undefined || g.formality === 'active' || g.formality === 'casual')
+
+  if (primaryTop && primaryBottom) {
+    const topFit = getGarmentFit(primaryTop)
+    const bottomFit = getGarmentFit(primaryBottom)
+
+    const balancedRelaxedTop =
+      topFit === 'relaxed' && (bottomFit === 'slim' || bottomFit === 'regular')
+    const balancedSlimTop =
+      (topFit === 'slim' || topFit === 'tailored') &&
+      (bottomFit === 'regular' || bottomFit === 'relaxed')
+
+    if (balancedRelaxedTop || balancedSlimTop) {
+      score += 6
+      notes.push({ priority: 6, text: 'Balanced silhouette' })
+    } else if (topFit === 'relaxed' && bottomFit === 'relaxed' && !isActiveOutfit) {
+      score -= 8
+      notes.push({ priority: 8, text: 'Relaxed top + bottom — balance fit' })
+    }
+
+    const heightBracket = styleProfile?.heightBracket ?? 'unsure'
+    if (heightBracket === 'under_170' && isTonalPairing) {
+      score += 6
+      notes.push({ priority: 7, text: 'Elongating tonal column' })
+    }
+
+    const bodyShape = styleProfile?.bodyShape ?? 'unsure'
+    if (
+      bodyShape === 'athletic_broad' &&
+      topFit !== 'relaxed' &&
+      (bottomFit === 'regular' || bottomFit === 'relaxed')
+    ) {
+      score += 5
+      notes.push({ priority: 7, text: 'Balances broad shoulders' })
+    } else if (
+      bodyShape === 'broad_midsection' &&
+      (outerwear.length > 0 || STRUCTURED_DARK_NEUTRALS.has(primaryTop.primaryColor))
+    ) {
+      score += 6
+      notes.push({ priority: 7, text: 'Structured clean line' })
+    } else if (bodyShape === 'slim_lean' && (outerwear.length > 0 || isCrispContrast)) {
+      score += 6
+      notes.push({ priority: 7, text: 'Adds visual structure' })
+    }
+  } else if (
+    styleProfile?.bodyShape === 'broad_midsection' &&
+    outerwear.length > 0
+  ) {
+    score += 5
+    notes.push({ priority: 7, text: 'Structured clean line' })
+  }
+
+  const clamped = Math.max(0, Math.min(100, Math.round(score)))
+  const bestNote =
+    notes.sort((a, b) => b.priority - a.priority)[0]?.text ?? harmony.colorNote
+
+  return { score: clamped, note: bestNote }
 }

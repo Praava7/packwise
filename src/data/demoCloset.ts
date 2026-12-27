@@ -5,7 +5,9 @@ import {
   type Garment,
   type GarmentCategory,
   type GarmentColor,
+  type GarmentFit,
   type GarmentFormality,
+  type GarmentPattern,
   type GarmentWarmth,
 } from '../db/wardrobeDb'
 
@@ -39,6 +41,8 @@ interface DemoSpec {
   warmth: GarmentWarmth
   formality: GarmentFormality
   rainSafe: boolean
+  pattern: GarmentPattern
+  fit: GarmentFit
 }
 
 function clampByte(n: number): number {
@@ -334,6 +338,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'smart_casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'relaxed',
   },
   {
     id: 'demo-02',
@@ -345,6 +351,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'slim',
   },
   {
     id: 'demo-03',
@@ -356,6 +364,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'formal',
     rainSafe: false,
+    pattern: 'striped',
+    fit: 'tailored',
   },
   {
     id: 'demo-04',
@@ -367,6 +377,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'active',
     rainSafe: true,
+    pattern: 'solid',
+    fit: 'regular',
   },
   {
     id: 'demo-05',
@@ -378,6 +390,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'heavy',
     formality: 'casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'relaxed',
   },
   {
     id: 'demo-06',
@@ -389,6 +403,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'smart_casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'regular',
   },
 
   // Bottoms (4)
@@ -402,6 +418,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'smart_casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'slim',
   },
   {
     id: 'demo-08',
@@ -413,6 +431,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'regular',
   },
   {
     id: 'demo-09',
@@ -424,6 +444,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'formal',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'relaxed',
   },
   {
     id: 'demo-10',
@@ -435,6 +457,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'active',
     rainSafe: true,
+    pattern: 'solid',
+    fit: 'regular',
   },
 
   // Outerwear (4)
@@ -448,6 +472,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'smart_casual',
     rainSafe: false,
+    pattern: 'checked',
+    fit: 'regular',
   },
   {
     id: 'demo-12',
@@ -459,6 +485,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'formal',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'tailored',
   },
   {
     id: 'demo-13',
@@ -470,6 +498,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'active',
     rainSafe: true,
+    pattern: 'solid',
+    fit: 'relaxed',
   },
   {
     id: 'demo-14',
@@ -481,6 +511,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'heavy',
     formality: 'casual',
     rainSafe: true,
+    pattern: 'solid',
+    fit: 'regular',
   },
 
   // Footwear (3)
@@ -494,6 +526,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'casual',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'regular',
   },
   {
     id: 'demo-16',
@@ -505,6 +539,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'formal',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'tailored',
   },
   {
     id: 'demo-17',
@@ -516,6 +552,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'medium',
     formality: 'active',
     rainSafe: true,
+    pattern: 'solid',
+    fit: 'regular',
   },
 
   // Accessories (3)
@@ -529,6 +567,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'formal',
     rainSafe: false,
+    pattern: 'solid',
+    fit: 'regular',
   },
   {
     id: 'demo-19',
@@ -540,6 +580,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'light',
     formality: 'casual',
     rainSafe: true,
+    pattern: 'printed',
+    fit: 'regular',
   },
   {
     id: 'demo-20',
@@ -551,6 +593,8 @@ const DEMO_SPECS: readonly DemoSpec[] = [
     warmth: 'heavy',
     formality: 'smart_casual',
     rainSafe: false,
+    pattern: 'checked',
+    fit: 'relaxed',
   },
 ]
 
@@ -566,6 +610,8 @@ export function createDemoGarments(): Garment[] {
     warmth: spec.warmth,
     formality: spec.formality,
     rainSafe: spec.rainSafe,
+    pattern: spec.pattern,
+    fit: spec.fit,
     imageData: buildGarmentSvgDataUri(spec.shape, spec.hex),
     isClean: true,
     wearCount: 0,

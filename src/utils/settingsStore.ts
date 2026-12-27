@@ -2,12 +2,24 @@ import { db } from '../db/wardrobeDb'
 
 export type SkinUndertone = 'warm' | 'cool' | 'neutral' | 'unsure'
 export type FitPreference = 'slim' | 'regular' | 'relaxed'
+export type BodyShape =
+  | 'balanced'
+  | 'athletic_broad'
+  | 'slim_lean'
+  | 'broad_midsection'
+  | 'unsure'
+export type HeightBracket = 'under_170' | '170_180' | 'over_180' | 'unsure'
+export type ContrastLevel = 'low' | 'medium' | 'high' | 'unsure'
 
 export interface StyleProfile {
   skinUndertone: SkinUndertone
   fitPreference: FitPreference
   preferredColors: string[]
   notes: string
+  bodyShape: BodyShape
+  heightBracket: HeightBracket
+  contrastLevel: ContrastLevel
+  measurements?: string
 }
 
 export const SETTINGS_KEYS = {
@@ -32,6 +44,10 @@ export const DEFAULT_STYLE_PROFILE: StyleProfile = {
   fitPreference: 'regular',
   preferredColors: [],
   notes: '',
+  bodyShape: 'unsure',
+  heightBracket: 'unsure',
+  contrastLevel: 'unsure',
+  measurements: '',
 }
 
 export function getDefaultPersonalToolsEnabled(): boolean {
@@ -79,7 +95,40 @@ export function getStyleProfile(): StyleProfile {
       ? parsed.preferredColors.filter((c): c is string => typeof c === 'string')
       : []
     const notes = typeof parsed.notes === 'string' ? parsed.notes : ''
-    return { skinUndertone, fitPreference, preferredColors, notes }
+    const bodyShape: BodyShape =
+      parsed.bodyShape === 'balanced' ||
+      parsed.bodyShape === 'athletic_broad' ||
+      parsed.bodyShape === 'slim_lean' ||
+      parsed.bodyShape === 'broad_midsection' ||
+      parsed.bodyShape === 'unsure'
+        ? parsed.bodyShape
+        : 'unsure'
+    const heightBracket: HeightBracket =
+      parsed.heightBracket === 'under_170' ||
+      parsed.heightBracket === '170_180' ||
+      parsed.heightBracket === 'over_180' ||
+      parsed.heightBracket === 'unsure'
+        ? parsed.heightBracket
+        : 'unsure'
+    const contrastLevel: ContrastLevel =
+      parsed.contrastLevel === 'low' ||
+      parsed.contrastLevel === 'medium' ||
+      parsed.contrastLevel === 'high' ||
+      parsed.contrastLevel === 'unsure'
+        ? parsed.contrastLevel
+        : 'unsure'
+    const measurements =
+      typeof parsed.measurements === 'string' ? parsed.measurements : ''
+    return {
+      skinUndertone,
+      fitPreference,
+      preferredColors,
+      notes,
+      bodyShape,
+      heightBracket,
+      contrastLevel,
+      measurements,
+    }
   } catch {
     return { ...DEFAULT_STYLE_PROFILE, preferredColors: [] }
   }
@@ -180,6 +229,8 @@ export async function getClosetStorageEstimate(): Promise<ClosetStorageEstimate>
       warmth: g.warmth,
       formality: g.formality,
       rainSafe: g.rainSafe,
+      pattern: g.pattern,
+      fit: g.fit,
       isClean: g.isClean,
       wearCount: g.wearCount,
       isDemo: g.isDemo,

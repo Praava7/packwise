@@ -2,11 +2,15 @@ import { Droplets, Snowflake, Sun, Thermometer } from 'lucide-react'
 import {
   CATEGORY_OPTIONS,
   COLOR_PALETTE,
+  FIT_OPTIONS,
   FORMALITY_OPTIONS,
+  PATTERN_OPTIONS,
   WARMTH_OPTIONS,
   type GarmentCategory,
   type GarmentColor,
+  type GarmentFit,
   type GarmentFormality,
+  type GarmentPattern,
   type GarmentWarmth,
 } from '../db/wardrobeDb'
 
@@ -17,12 +21,16 @@ export interface GarmentTagValues {
   warmth: GarmentWarmth
   formality: GarmentFormality
   rainSafe: boolean
+  pattern: GarmentPattern
+  fit: GarmentFit
 }
 
 interface GarmentTagFormProps {
   value: GarmentTagValues
   onChange: (next: GarmentTagValues) => void
   namePlaceholder?: string
+  colorAutoDetected?: boolean
+  onColorManualChange?: () => void
 }
 
 export function WarmthIcon({
@@ -50,6 +58,8 @@ export function GarmentTagForm({
   value,
   onChange,
   namePlaceholder = 'e.g. White Linen Shirt (optional)',
+  colorAutoDetected = false,
+  onColorManualChange,
 }: GarmentTagFormProps) {
   const update = <K extends keyof GarmentTagValues>(
     key: K,
@@ -94,9 +104,16 @@ export function GarmentTagForm({
       </div>
 
       <div>
-        <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Color
-        </span>
+        <div className="mb-1.5 flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Color
+          </span>
+          {colorAutoDetected && (
+            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+              Auto-detected
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2">
           {COLOR_PALETTE.map((color) => {
             const active = value.primaryColor === color.value
@@ -104,7 +121,10 @@ export function GarmentTagForm({
               <button
                 key={color.value}
                 type="button"
-                onClick={() => update('primaryColor', color.value)}
+                onClick={() => {
+                  onColorManualChange?.()
+                  update('primaryColor', color.value)
+                }}
                 aria-label={color.label}
                 aria-pressed={active}
                 title={color.label}
@@ -189,6 +209,46 @@ export function GarmentTagForm({
               {opt.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Pattern
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {PATTERN_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => update('pattern', opt.value)}
+                aria-pressed={value.pattern === opt.value}
+                className={`${CHIP_BASE} ${value.pattern === opt.value ? CHIP_ACTIVE : CHIP_IDLE}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Fit
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {FIT_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => update('fit', opt.value)}
+                aria-pressed={value.fit === opt.value}
+                className={`${CHIP_BASE} ${value.fit === opt.value ? CHIP_ACTIVE : CHIP_IDLE}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

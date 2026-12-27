@@ -29,6 +29,8 @@ const DEFAULT_TAGS: GarmentTagValues = {
   warmth: 'light',
   formality: 'casual',
   rainSafe: false,
+  pattern: 'solid',
+  fit: 'regular',
 }
 
 function defaultGarmentName(tags: GarmentTagValues): string {
@@ -107,6 +109,8 @@ export function AddGarmentModal({
         warmth: tags.warmth,
         formality: tags.formality,
         rainSafe: tags.rainSafe,
+        pattern: tags.pattern,
+        fit: tags.fit,
         imageData: previewSrc,
         isClean: true,
         wearCount: 0,

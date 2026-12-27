@@ -1,6 +1,11 @@
 import { Check, Loader2, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { getGarmentImageSrc, type Garment } from '../db/wardrobeDb'
+import {
+  getGarmentFit,
+  getGarmentImageSrc,
+  getGarmentPattern,
+  type Garment,
+} from '../db/wardrobeDb'
 import { GarmentTagForm, type GarmentTagValues } from './GarmentTagForm'
 
 interface GarmentDetailModalProps {
@@ -23,6 +28,8 @@ export function GarmentDetailModal({
     warmth: garment.warmth,
     formality: garment.formality,
     rainSafe: garment.rainSafe,
+    pattern: getGarmentPattern(garment),
+    fit: getGarmentFit(garment),
   }))
   const [isClean, setIsClean] = useState(garment.isClean)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -42,6 +49,8 @@ export function GarmentDetailModal({
         warmth: tags.warmth,
         formality: tags.formality,
         rainSafe: tags.rainSafe,
+        pattern: tags.pattern,
+        fit: tags.fit,
         isClean,
       })
       onClose()

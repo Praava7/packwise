@@ -246,7 +246,13 @@ export function TodayView({
   }, [manualClimate, liveWeather, homeCity])
 
   const engineResult = useMemo(
-    () => generateEverydayOutfits(garments, activeWeather, occasion),
+    () =>
+      generateEverydayOutfits(
+        garments,
+        activeWeather,
+        occasion,
+        getStyleProfile(),
+      ),
     [garments, activeWeather, occasion],
   )
 

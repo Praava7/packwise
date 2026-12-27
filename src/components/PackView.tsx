@@ -42,13 +42,14 @@ import {
   type WeatherSnapshot,
   type WorkspaceMode,
 } from '../db/wardrobeDb'
-import { scoreOutfitHarmony } from '../engine/colorHarmony'
+import { scoreOutfitComplete } from '../engine/colorHarmony'
 import {
   generatePackingPlan,
   generateSuggestedOutfits,
   getSwapCandidates,
   type PackingResult,
 } from '../engine/packingEngine'
+import { getStyleProfile } from '../utils/settingsStore'
 import {
   addDaysIsoDate,
   buildManualWeather,
@@ -400,6 +401,7 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
       fancyNights: nextFancy,
       hasActiveOutdoor: nextOutdoor,
       weather: nextWeather,
+      styleProfile: getStyleProfile(),
     })
     setWeather(nextWeather)
     setPlan(result)
@@ -534,6 +536,7 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
       fancyNights,
       hasActiveOutdoor,
       weather,
+      styleProfile: getStyleProfile(),
     })
     setPlan({
       ...plan,
@@ -1458,7 +1461,7 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
                     .find((g) => g && g.category === 'top' && g.id !== swapTarget.garmentId)
                   const harmony =
                     candidate.category === 'bottom' && previewTop
-                      ? scoreOutfitHarmony([previewTop, candidate])
+                      ? scoreOutfitComplete([previewTop, candidate], getStyleProfile())
                       : null
                   return (
                     <li key={candidate.id}>
@@ -1482,7 +1485,7 @@ export function PackView({ mode, onOpenChecklist }: PackViewProps) {
                           </p>
                           {harmony && (
                             <p className="mt-0.5 text-[10px] font-medium text-emerald-700">
-                              Harmony: {harmony.colorNote} ({harmony.score})
+                              Style: {harmony.note} ({harmony.score})
                             </p>
                           )}
                         </div>

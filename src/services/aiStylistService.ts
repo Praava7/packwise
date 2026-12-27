@@ -1,4 +1,12 @@
-import type { Garment, GarmentCategory, WorkspaceMode } from '../db/wardrobeDb'
+import {
+  getGarmentFit,
+  getGarmentPattern,
+  type Garment,
+  type GarmentCategory,
+  type GarmentFit,
+  type GarmentPattern,
+  type WorkspaceMode,
+} from '../db/wardrobeDb'
 import type { StyleProfile } from '../utils/settingsStore'
 
 export interface GarmentMetadataPayload {
@@ -6,6 +14,8 @@ export interface GarmentMetadataPayload {
   name: string
   category: GarmentCategory
   primaryColor: string
+  pattern: GarmentPattern
+  fit: GarmentFit
   warmth: string
   formality: string
   rainSafe: boolean
@@ -67,6 +77,8 @@ export function serializeGarmentsForAi(
     name: g.name,
     category: g.category,
     primaryColor: g.primaryColor,
+    pattern: getGarmentPattern(g),
+    fit: getGarmentFit(g),
     warmth: g.warmth,
     formality: g.formality,
     rainSafe: g.rainSafe,
@@ -80,7 +92,25 @@ function formatStyleProfileSummary(profile: StyleProfile): string {
   if (profile.skinUndertone !== 'unsure') {
     parts.push(`Skin undertone: ${profile.skinUndertone}`)
   }
+  if (profile.contrastLevel !== 'unsure') {
+    parts.push(`Contrast level: ${profile.contrastLevel}`)
+  }
+  if (profile.bodyShape !== 'unsure') {
+    parts.push(`Body shape: ${profile.bodyShape.replace('_', ' ')}`)
+  }
+  if (profile.heightBracket !== 'unsure') {
+    const heightLabel =
+      profile.heightBracket === 'under_170'
+        ? 'under 170cm'
+        : profile.heightBracket === '170_180'
+          ? '170-180cm'
+          : 'over 180cm'
+    parts.push(`Height: ${heightLabel}`)
+  }
   parts.push(`Preferred fit: ${profile.fitPreference}`)
+  if (profile.measurements?.trim()) {
+    parts.push(`Measurements: ${profile.measurements.trim()}`)
+  }
   if (profile.preferredColors.length > 0) {
     parts.push(`Preferred colors: ${profile.preferredColors.join(', ')}`)
   }
@@ -88,6 +118,19 @@ function formatStyleProfileSummary(profile: StyleProfile): string {
     parts.push(`Notes: ${profile.notes.trim()}`)
   }
   return parts.join('; ')
+}
+
+export function buildSelfAnalysisPrompt(): string {
+  return [
+    'Analyze this photo ONLY to help me configure my local-first wardrobe app (PackWise).',
+    'Do not flatter me or write a long essay. Give me concise, practical styling tags matching these exact options:',
+    '',
+    '1. Skin Undertone: warm | cool | neutral',
+    '2. Contrast Level (hair/eyes vs skin): low | medium | high',
+    '3. Body Shape / Build: balanced | athletic_broad | slim_lean | broad_midsection',
+    '4. Top 3 flattering colors and 2 colors to keep away from my face.',
+    '5. One short sentence of proportion/layering advice for my frame.',
+  ].join('\n')
 }
 
 function extractTextFromGeminiResponse(payload: unknown): string {
@@ -356,6 +399,8 @@ export function buildCopyPasteStylePrompt(
     for (const g of garments) {
       const flags = [
         g.primaryColor,
+        getGarmentPattern(g),
+        `${getGarmentFit(g)} fit`,
         g.warmth,
         g.formality,
         g.rainSafe ? 'rain-safe' : null,
