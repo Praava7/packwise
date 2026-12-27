@@ -9,20 +9,39 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      workbox: {
+        cleanupOutdatedCaches: true,
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+      },
       manifest: {
-        name: 'PackWise',
+        name: 'PackWise - Visual Wardrobe & Round-Trip Packing Assistant',
         short_name: 'PackWise',
-        description: 'Local-first visual wardrobe and weather-aware round-trip packing assistant.',
+        description:
+          'Local-first visual wardrobe and weather-aware round-trip packing assistant.',
         theme_color: '#0f172a',
         background_color: '#f8fafc',
         display: 'standalone',
+        start_url: '/',
         icons: [
           {
-            src: '/favicon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
+            src: '/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
             purpose: 'any',
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },
