@@ -1,0 +1,243 @@
+import Dexie, { type EntityTable } from 'dexie'
+
+export type GarmentCategory =
+  | 'top'
+  | 'bottom'
+  | 'outerwear'
+  | 'footwear'
+  | 'accessory'
+
+export type GarmentColor =
+  | 'white'
+  | 'black'
+  | 'grey'
+  | 'navy'
+  | 'beige'
+  | 'olive'
+  | 'blue'
+  | 'brown'
+  | 'burgundy'
+  | 'green'
+  | 'other'
+
+export type GarmentWarmth = 'light' | 'medium' | 'heavy'
+
+export type GarmentFormality = 'casual' | 'smart_casual' | 'formal' | 'active'
+
+export type EssentialId =
+  | 'boxers'
+  | 'socks'
+  | 'undershirts'
+  | 'handkerchiefs'
+
+export type WorkspaceMode = 'demo' | 'personal'
+
+export interface Garment {
+  id: string
+  name: string
+  category: GarmentCategory
+  primaryColor: GarmentColor
+  warmth: GarmentWarmth
+  formality: GarmentFormality
+  rainSafe: boolean
+  imageData: string | Blob
+  isClean: boolean
+  wearCount: number
+  isDemo: boolean
+  createdAt: number
+}
+
+export interface Essential {
+  id: EssentialId
+  label: string
+  ownedCount: number
+  cleanCount: number
+}
+
+export const CATEGORY_OPTIONS: readonly { value: GarmentCategory; label: string; shortLabel: string }[] = [
+  { value: 'top', label: 'Top', shortLabel: 'Tops' },
+  { value: 'bottom', label: 'Bottom', shortLabel: 'Bottoms' },
+  { value: 'outerwear', label: 'Outerwear', shortLabel: 'Outerwear' },
+  { value: 'footwear', label: 'Footwear', shortLabel: 'Footwear' },
+  { value: 'accessory', label: 'Accessory', shortLabel: 'Accessories' },
+]
+
+export const COLOR_PALETTE: readonly {
+  value: GarmentColor
+  label: string
+  hex: string
+  borderHex?: string
+}[] = [
+  { value: 'white', label: 'White', hex: '#F8FAFC', borderHex: '#CBD5E1' },
+  { value: 'black', label: 'Black', hex: '#1E293B' },
+  { value: 'grey', label: 'Grey', hex: '#64748B' },
+  { value: 'navy', label: 'Navy', hex: '#1E3A5F' },
+  { value: 'beige', label: 'Beige', hex: '#D6C4A5' },
+  { value: 'olive', label: 'Olive', hex: '#556B2F' },
+  { value: 'blue', label: 'Blue', hex: '#3B82F6' },
+  { value: 'brown', label: 'Brown', hex: '#7C4A2D' },
+  { value: 'burgundy', label: 'Burgundy', hex: '#7F1D3A' },
+  { value: 'green', label: 'Green', hex: '#15803D' },
+  { value: 'other', label: 'Other', hex: '#94A3B8' },
+]
+
+export const WARMTH_OPTIONS: readonly { value: GarmentWarmth; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'heavy', label: 'Heavy' },
+]
+
+export const FORMALITY_OPTIONS: readonly {
+  value: GarmentFormality
+  label: string
+  shortLabel: string
+}[] = [
+  { value: 'casual', label: 'Casual', shortLabel: 'Casual' },
+  { value: 'smart_casual', label: 'Smart Casual', shortLabel: 'Smart' },
+  { value: 'formal', label: 'Formal', shortLabel: 'Formal' },
+  { value: 'active', label: 'Active', shortLabel: 'Active' },
+]
+
+export const DEFAULT_ESSENTIALS: readonly Essential[] = [
+  { id: 'boxers', label: 'Boxers', ownedCount: 0, cleanCount: 0 },
+  { id: 'socks', label: 'Socks', ownedCount: 0, cleanCount: 0 },
+  { id: 'undershirts', label: 'Undershirts', ownedCount: 0, cleanCount: 0 },
+  { id: 'handkerchiefs', label: 'Handkerchiefs', ownedCount: 0, cleanCount: 0 },
+]
+
+export const COLOR_HEX_MAP: Record<GarmentColor, string> = Object.fromEntries(
+  COLOR_PALETTE.map((c) => [c.value, c.hex]),
+) as Record<GarmentColor, string>
+
+class WardrobeDatabase extends Dexie {
+  garments!: EntityTable<Garment, 'id'>
+  essentials!: EntityTable<Essential, 'id'>
+
+  constructor() {
+    super('packwise-wardrobe')
+    // Keep booleans out of IndexedDB index keys for cross-browser compatibility.
+    this.version(1).stores({
+      garments: 'id, category, primaryColor, warmth, formality, createdAt',
+      essentials: 'id',
+    })
+  }
+}
+
+export const db = new WardrobeDatabase()
+
+const WORKSPACE_MODE_KEY = 'packwise:workspace-mode'
+const DEMO_SEEDED_KEY = 'packwise:demo-seeded'
+
+export function getDefaultWorkspaceMode(): WorkspaceMode {
+  return import.meta.env.VITE_APP_MODE === 'personal' ? 'personal' : 'demo'
+}
+
+export function getWorkspaceMode(): WorkspaceMode {
+  try {
+    const saved = localStorage.getItem(WORKSPACE_MODE_KEY)
+    if (saved === 'demo' || saved === 'personal') {
+      return saved
+    }
+  } catch {
+    // Ignore storage access errors (e.g. private browsing restrictions).
+  }
+  return getDefaultWorkspaceMode()
+}
+
+export function setWorkspaceMode(mode: WorkspaceMode): void {
+  try {
+    localStorage.setItem(WORKSPACE_MODE_KEY, mode)
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+export function hasDemoSeeded(): boolean {
+  try {
+    return localStorage.getItem(DEMO_SEEDED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function markDemoSeeded(): void {
+  try {
+    localStorage.setItem(DEMO_SEEDED_KEY, 'true')
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+export async function ensureEssentials(): Promise<Essential[]> {
+  const existing = await db.essentials.toArray()
+  const existingIds = new Set(existing.map((e) => e.id))
+  const missing = DEFAULT_ESSENTIALS.filter((item) => !existingIds.has(item.id))
+
+  if (missing.length > 0) {
+    await db.essentials.bulkPut(missing.map((item) => ({ ...item })))
+  }
+
+  const order = new Map(DEFAULT_ESSENTIALS.map((item, idx) => [item.id, idx]))
+  const all = await db.essentials.toArray()
+  return all.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99))
+}
+
+export async function getGarmentsByMode(isDemo: boolean): Promise<Garment[]> {
+  const rows = await db.garments.filter((g) => g.isDemo === isDemo).toArray()
+  return rows.sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export async function saveGarment(garment: Garment): Promise<void> {
+  await db.garments.put(garment)
+}
+
+export async function updateGarment(
+  id: string,
+  changes: Partial<Omit<Garment, 'id'>>,
+): Promise<void> {
+  await db.garments.update(id, changes)
+}
+
+export async function deleteGarment(id: string): Promise<void> {
+  await db.garments.delete(id)
+}
+
+export async function adjustEssentialCount(
+  id: EssentialId,
+  delta: number,
+): Promise<Essential> {
+  const current =
+    (await db.essentials.get(id)) ??
+    DEFAULT_ESSENTIALS.find((item) => item.id === id) ?? {
+      id,
+      label: id,
+      ownedCount: 0,
+      cleanCount: 0,
+    }
+
+  const nextOwned = Math.max(0, current.ownedCount + delta)
+  const nextClean =
+    delta > 0
+      ? Math.min(nextOwned, current.cleanCount + delta)
+      : Math.min(nextOwned, current.cleanCount)
+
+  const updated: Essential = {
+    ...current,
+    ownedCount: nextOwned,
+    cleanCount: nextClean,
+  }
+  await db.essentials.put(updated)
+  return updated
+}
+
+export function createGarmentId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `g-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+export function getGarmentImageSrc(imageData: string | Blob): string {
+  if (typeof imageData === 'string') return imageData
+  return URL.createObjectURL(imageData)
+}
