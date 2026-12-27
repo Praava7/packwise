@@ -45,6 +45,7 @@ import {
 import {
   clearGeminiApiKey,
   DEFAULT_GEMINI_MODEL,
+  deriveContrastLevel,
   GEMINI_MODEL_PRESETS,
   getClosetStorageEstimate,
   getGeminiApiKey,
@@ -59,7 +60,9 @@ import {
   type ClosetStorageEstimate,
   type ContrastLevel,
   type FitPreference,
+  type HairTone,
   type HeightBracket,
+  type SkinTone,
   type SkinUndertone,
   type StyleProfile,
 } from '../utils/settingsStore'
@@ -72,12 +75,71 @@ interface SettingsViewProps {
   onDataRestored: (nextMode: WorkspaceMode) => void
 }
 
-const UNDERTONE_OPTIONS: readonly { value: SkinUndertone; label: string }[] = [
-  { value: 'warm', label: 'Warm' },
-  { value: 'cool', label: 'Cool' },
-  { value: 'neutral', label: 'Neutral' },
-  { value: 'unsure', label: 'Unsure' },
+const SKIN_TONE_STOPS: readonly {
+  value: Exclude<SkinTone, 'unsure'>
+  label: string
+  hex: string
+  lightCheck: boolean
+}[] = [
+  { value: 'deep', label: 'Deep', hex: '#4A2C20', lightCheck: true },
+  { value: 'rich_brown', label: 'Rich Brown', hex: '#6F4430', lightCheck: true },
+  { value: 'medium_deep', label: 'Tan / Med-Deep', hex: '#966244', lightCheck: true },
+  { value: 'medium', label: 'Medium / Wheatish', hex: '#BD8B67', lightCheck: false },
+  { value: 'light', label: 'Light', hex: '#DFB392', lightCheck: false },
+  { value: 'fair', label: 'Fair', hex: '#F4D5BC', lightCheck: false },
 ]
+
+const HAIR_TONE_OPTIONS: readonly {
+  value: Exclude<HairTone, 'unsure'>
+  label: string
+  hex: string
+  lightCheck: boolean
+}[] = [
+  { value: 'black', label: 'Black', hex: '#18181B', lightCheck: true },
+  { value: 'dark_brown', label: 'Dark Brown', hex: '#4A3222', lightCheck: true },
+  { value: 'light_blonde', label: 'Light / Blonde', hex: '#C29B61', lightCheck: false },
+  { value: 'grey_shaved', label: 'Grey / Shaved', hex: '#B8BDC5', lightCheck: false },
+]
+
+const UNDERTONE_CARDS: readonly {
+  value: Exclude<SkinUndertone, 'unsure'>
+  label: string
+  cue: string
+  pops: string
+  dots: readonly { hex: string; border?: string }[]
+}[] = [
+  {
+    value: 'warm',
+    label: 'Warm',
+    cue: 'Golden / olive glow',
+    pops: 'olive, beige, brown pop',
+    dots: [{ hex: '#556B2F' }, { hex: '#D9C7A7' }, { hex: '#6B4423' }],
+  },
+  {
+    value: 'cool',
+    label: 'Cool',
+    cue: 'Rosy / blue tint',
+    pops: 'navy, grey, blue pop',
+    dots: [{ hex: '#1E293B' }, { hex: '#94A3B8' }, { hex: '#3B82F6' }],
+  },
+  {
+    value: 'neutral',
+    label: 'Neutral',
+    cue: 'Mix of both',
+    pops: 'almost all colors work',
+    dots: [
+      { hex: '#F8FAFC', border: '#CBD5E1' },
+      { hex: '#556B2F' },
+      { hex: '#1E293B' },
+    ],
+  },
+]
+
+const CONTRAST_BADGE_LABELS: Record<Exclude<ContrastLevel, 'unsure'>, string> = {
+  high: 'High Contrast',
+  medium: 'Medium Contrast',
+  low: 'Low Contrast',
+}
 
 const FIT_OPTIONS: readonly { value: FitPreference; label: string }[] = [
   { value: 'slim', label: 'Slim' },
@@ -97,13 +159,6 @@ const HEIGHT_OPTIONS: readonly { value: HeightBracket; label: string }[] = [
   { value: 'under_170', label: '< 170 cm' },
   { value: '170_180', label: '170–180 cm' },
   { value: 'over_180', label: '> 180 cm' },
-  { value: 'unsure', label: 'Unsure' },
-]
-
-const CONTRAST_OPTIONS: readonly { value: ContrastLevel; label: string }[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
   { value: 'unsure', label: 'Unsure' },
 ]
 
@@ -215,6 +270,22 @@ export function SettingsView({
         : [...prev.preferredColors, color]
       return { ...prev, preferredColors }
     })
+  }
+
+  function handleSelectSkinTone(next: SkinTone) {
+    setStyleProfileState((prev) => ({
+      ...prev,
+      skinTone: next,
+      contrastLevel: deriveContrastLevel(next, prev.hairTone),
+    }))
+  }
+
+  function handleSelectHairTone(next: HairTone) {
+    setStyleProfileState((prev) => ({
+      ...prev,
+      hairTone: next,
+      contrastLevel: deriveContrastLevel(prev.skinTone, next),
+    }))
   }
 
   function handleSaveStyleProfile() {
@@ -505,63 +576,230 @@ export function SettingsView({
         </p>
 
         {showStyleProfileBody && (
-          <div className="space-y-3.5 pt-1">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Skin Undertone
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {UNDERTONE_OPTIONS.map((opt) => {
-                  const active = styleProfile.skinUndertone === opt.value
+          <div className="space-y-4 pt-1">
+            {/* 1. Skin Tone Bar (Dark -> Fair) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Skin Tone
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-medium text-slate-700">
+                    {SKIN_TONE_STOPS.find((s) => s.value === styleProfile.skinTone)
+                      ?.label ?? 'Not set'}
+                  </span>
+                  {styleProfile.skinTone !== 'unsure' && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSkinTone('unsure')}
+                      className="text-[11px] font-semibold text-slate-400 underline-offset-2 hover:text-slate-700 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Skin tone from dark to fair"
+                className="grid grid-cols-6 gap-1.5 rounded-2xl bg-slate-50 p-1.5 ring-1 ring-slate-200/80"
+              >
+                {SKIN_TONE_STOPS.map((stop) => {
+                  const active = styleProfile.skinTone === stop.value
                   return (
                     <button
-                      key={opt.value}
+                      key={stop.value}
                       type="button"
-                      onClick={() =>
-                        setStyleProfileState((prev) => ({
-                          ...prev,
-                          skinUndertone: opt.value,
-                        }))
-                      }
-                      aria-pressed={active}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={stop.label}
+                      title={stop.label}
+                      onClick={() => handleSelectSkinTone(stop.value)}
+                      className={`relative flex h-10 w-full items-center justify-center rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1 ${
                         active
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          ? 'z-10 scale-[1.03] ring-2 ring-slate-900 ring-offset-2 ring-offset-slate-50'
+                          : 'hover:opacity-90'
                       }`}
+                      style={{ backgroundColor: stop.hex }}
                     >
-                      {opt.label}
+                      {active && (
+                        <Check
+                          className={`h-4 w-4 ${
+                            stop.lightCheck ? 'text-white' : 'text-slate-900'
+                          }`}
+                          strokeWidth={2.75}
+                          aria-hidden="true"
+                        />
+                      )}
                     </button>
                   )
                 })}
               </div>
+              <div className="flex items-center justify-between px-0.5 text-[10px] font-medium text-slate-400">
+                <span>Dark</span>
+                <span>Fair</span>
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Contrast Level
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {CONTRAST_OPTIONS.map((opt) => {
-                  const active = styleProfile.contrastLevel === opt.value
+            {/* 2. Hair Tone Picker (Auto-calculates Contrast Level) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Hair Tone
+                </label>
+                {styleProfile.hairTone !== 'unsure' && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectHairTone('unsure')}
+                    className="text-[11px] font-semibold text-slate-400 underline-offset-2 hover:text-slate-700 hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Hair tone"
+                className="grid grid-cols-4 gap-2"
+              >
+                {HAIR_TONE_OPTIONS.map((opt) => {
+                  const active = styleProfile.hairTone === opt.value
                   return (
                     <button
                       key={opt.value}
                       type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleSelectHairTone(opt.value)}
+                      className="flex flex-col items-center gap-1.5 rounded-xl py-1 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                    >
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-full transition-all ${
+                          active
+                            ? 'ring-2 ring-slate-900 ring-offset-2'
+                            : 'ring-1 ring-slate-200 hover:opacity-90'
+                        }`}
+                        style={{ backgroundColor: opt.hex }}
+                      >
+                        {active && (
+                          <Check
+                            className={`h-4 w-4 ${
+                              opt.lightCheck ? 'text-white' : 'text-slate-900'
+                            }`}
+                            strokeWidth={2.75}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                      <span
+                        className={`text-[10px] leading-tight ${
+                          active
+                            ? 'font-bold text-slate-900'
+                            : 'font-medium text-slate-500'
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {styleProfile.skinTone !== 'unsure' &&
+                styleProfile.hairTone !== 'unsure' &&
+                styleProfile.contrastLevel !== 'unsure' && (
+                  <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3 py-2">
+                    <span className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200">
+                      Auto-calculated: {CONTRAST_BADGE_LABELS[styleProfile.contrastLevel]}
+                    </span>
+                    <p className="mt-1 text-[10px] leading-snug text-indigo-700/90">
+                      Calculated from the difference between your skin &amp; hair tone
+                    </p>
+                  </div>
+                )}
+            </div>
+
+            {/* 3. Skin Undertone Cheat-Sheet Cards */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Skin Undertone
+                </label>
+                {styleProfile.skinUndertone !== 'unsure' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStyleProfileState((prev) => ({
+                        ...prev,
+                        skinUndertone: 'unsure',
+                      }))
+                    }
+                    className="text-[11px] font-semibold text-slate-400 underline-offset-2 hover:text-slate-700 hover:underline"
+                  >
+                    Unsure
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                {UNDERTONE_CARDS.map((card) => {
+                  const active = styleProfile.skinUndertone === card.value
+                  return (
+                    <button
+                      key={card.value}
+                      type="button"
                       onClick={() =>
                         setStyleProfileState((prev) => ({
                           ...prev,
-                          contrastLevel: opt.value,
+                          skinUndertone: card.value,
                         }))
                       }
                       aria-pressed={active}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      className={`flex min-w-0 flex-col items-start rounded-xl border p-2 text-left transition-all sm:p-2.5 ${
                         active
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                          : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 hover:bg-white'
                       }`}
                     >
-                      {opt.label}
+                      <div className="mb-1.5 flex w-full items-center justify-between gap-1">
+                        <div className="flex items-center gap-1">
+                          {card.dots.map((dot, idx) => (
+                            <span
+                              key={idx}
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{
+                                backgroundColor: dot.hex,
+                                border: `1px solid ${
+                                  dot.border ??
+                                  (active
+                                    ? 'rgba(255,255,255,0.45)'
+                                    : 'rgba(15,23,42,0.18)')
+                                }`,
+                              }}
+                            />
+                          ))}
+                        </div>
+                        {active && (
+                          <Check className="h-3 w-3 shrink-0 text-white" strokeWidth={2.75} aria-hidden="true" />
+                        )}
+                      </div>
+                      <p className="text-xs font-bold leading-tight">{card.label}</p>
+                      <p
+                        className={`mt-0.5 text-[10px] leading-snug ${
+                          active ? 'text-slate-200' : 'text-slate-600'
+                        }`}
+                      >
+                        {card.cue}
+                      </p>
+                      <p
+                        className={`mt-0.5 text-[9.5px] italic leading-snug ${
+                          active ? 'text-slate-300' : 'text-slate-400'
+                        }`}
+                      >
+                        {card.pops}
+                      </p>
                     </button>
                   )
                 })}

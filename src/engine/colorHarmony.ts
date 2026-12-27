@@ -37,6 +37,30 @@ const COOL_UNDERTONE_COLORS = new Set<GarmentColor>([
   'white',
 ])
 
+const DEEP_SKIN_POP_COLORS = new Set<GarmentColor>([
+  'white',
+  'beige',
+  'blue',
+  'olive',
+])
+
+const LIGHT_SKIN_RICH_COLORS = new Set<GarmentColor>([
+  'navy',
+  'burgundy',
+  'olive',
+  'black',
+  'green',
+])
+
+const MEDIUM_SKIN_FLATTERING_COLORS = new Set<GarmentColor>([
+  'olive',
+  'burgundy',
+  'brown',
+  'beige',
+  'white',
+  'navy',
+])
+
 const LIGHT_COLORS = new Set<GarmentColor>(['white', 'beige'])
 const DARK_COLORS = new Set<GarmentColor>([
   'black',
@@ -242,6 +266,29 @@ export function scoreOutfitComplete(
   ) {
     score += 5
     notes.push({ priority: 6, text: 'Flatters cool undertone' })
+  }
+
+  // Skin tone alignment for tops/outerwear near the face.
+  const skinTone = styleProfile?.skinTone ?? 'unsure'
+  if (skinTone === 'deep' || skinTone === 'rich_brown') {
+    if (upperFaceItems.some((g) => DEEP_SKIN_POP_COLORS.has(g.primaryColor))) {
+      score += 4
+      notes.push({ priority: 5.5, text: 'Crisp pop against deep skin' })
+    }
+  } else if (skinTone === 'light' || skinTone === 'fair') {
+    const hasDarkOuterwear = outerwear.some((o) => DARK_COLORS.has(o.primaryColor))
+    if (tops.some((t) => t.primaryColor === 'beige') && !hasDarkOuterwear) {
+      score -= 6
+      notes.push({ priority: 7.5, text: 'Add dark layer to frame beige' })
+    } else if (upperFaceItems.some((g) => LIGHT_SKIN_RICH_COLORS.has(g.primaryColor))) {
+      score += 4
+      notes.push({ priority: 5.5, text: 'Rich top frames fair skin' })
+    }
+  } else if (skinTone === 'medium' || skinTone === 'medium_deep') {
+    if (upperFaceItems.some((g) => MEDIUM_SKIN_FLATTERING_COLORS.has(g.primaryColor))) {
+      score += 3
+      notes.push({ priority: 5.5, text: 'Flatters medium skin tone' })
+    }
   }
 
   // Contrast pairing check between primary upper piece and primary bottom.

@@ -10,9 +10,25 @@ export type BodyShape =
   | 'unsure'
 export type HeightBracket = 'under_170' | '170_180' | 'over_180' | 'unsure'
 export type ContrastLevel = 'low' | 'medium' | 'high' | 'unsure'
+export type SkinTone =
+  | 'deep'
+  | 'rich_brown'
+  | 'medium_deep'
+  | 'medium'
+  | 'light'
+  | 'fair'
+  | 'unsure'
+export type HairTone =
+  | 'black'
+  | 'dark_brown'
+  | 'light_blonde'
+  | 'grey_shaved'
+  | 'unsure'
 
 export interface StyleProfile {
   skinUndertone: SkinUndertone
+  skinTone: SkinTone
+  hairTone: HairTone
   fitPreference: FitPreference
   preferredColors: string[]
   notes: string
@@ -20,6 +36,33 @@ export interface StyleProfile {
   heightBracket: HeightBracket
   contrastLevel: ContrastLevel
   measurements?: string
+}
+
+const SKIN_DEPTH_MAP: Record<Exclude<SkinTone, 'unsure'>, number> = {
+  deep: 1,
+  rich_brown: 2,
+  medium_deep: 3,
+  medium: 4,
+  light: 5,
+  fair: 6,
+}
+
+const HAIR_DEPTH_MAP: Record<Exclude<HairTone, 'unsure'>, number> = {
+  black: 1,
+  dark_brown: 2,
+  light_blonde: 4,
+  grey_shaved: 5,
+}
+
+export function deriveContrastLevel(
+  skinTone: SkinTone,
+  hairTone: HairTone,
+): ContrastLevel {
+  if (skinTone === 'unsure' || hairTone === 'unsure') return 'unsure'
+  const diff = Math.abs(SKIN_DEPTH_MAP[skinTone] - HAIR_DEPTH_MAP[hairTone])
+  if (diff >= 3) return 'high'
+  if (diff === 2) return 'medium'
+  return 'low'
 }
 
 export const SETTINGS_KEYS = {
@@ -41,6 +84,8 @@ export const GEMINI_MODEL_PRESETS: readonly { value: string; label: string; hint
 
 export const DEFAULT_STYLE_PROFILE: StyleProfile = {
   skinUndertone: 'unsure',
+  skinTone: 'unsure',
+  hairTone: 'unsure',
   fitPreference: 'regular',
   preferredColors: [],
   notes: '',
@@ -117,10 +162,30 @@ export function getStyleProfile(): StyleProfile {
       parsed.contrastLevel === 'unsure'
         ? parsed.contrastLevel
         : 'unsure'
+    const skinTone: SkinTone =
+      parsed.skinTone === 'deep' ||
+      parsed.skinTone === 'rich_brown' ||
+      parsed.skinTone === 'medium_deep' ||
+      parsed.skinTone === 'medium' ||
+      parsed.skinTone === 'light' ||
+      parsed.skinTone === 'fair' ||
+      parsed.skinTone === 'unsure'
+        ? parsed.skinTone
+        : 'unsure'
+    const hairTone: HairTone =
+      parsed.hairTone === 'black' ||
+      parsed.hairTone === 'dark_brown' ||
+      parsed.hairTone === 'light_blonde' ||
+      parsed.hairTone === 'grey_shaved' ||
+      parsed.hairTone === 'unsure'
+        ? parsed.hairTone
+        : 'unsure'
     const measurements =
       typeof parsed.measurements === 'string' ? parsed.measurements : ''
     return {
       skinUndertone,
+      skinTone,
+      hairTone,
       fitPreference,
       preferredColors,
       notes,

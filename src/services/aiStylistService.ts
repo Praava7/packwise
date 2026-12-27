@@ -113,6 +113,12 @@ export function serializeGarmentsForAi(
 
 function formatStyleProfileSummary(profile: StyleProfile): string {
   const parts: string[] = []
+  if (profile.skinTone && profile.skinTone !== 'unsure') {
+    parts.push(`Skin tone: ${profile.skinTone.replace('_', ' ')}`)
+  }
+  if (profile.hairTone && profile.hairTone !== 'unsure') {
+    parts.push(`Hair tone: ${profile.hairTone.replace('_', ' ')}`)
+  }
   if (profile.skinUndertone !== 'unsure') {
     parts.push(`Skin undertone: ${profile.skinUndertone}`)
   }
