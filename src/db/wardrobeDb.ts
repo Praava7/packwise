@@ -32,6 +32,73 @@ export type EssentialId =
 
 export type WorkspaceMode = 'demo' | 'personal'
 
+export type TripStatus =
+  | 'planned'
+  | 'packing'
+  | 'traveling'
+  | 'returning'
+  | 'completed'
+
+export interface WeatherSnapshot {
+  originMinC: number | null
+  originMaxC: number | null
+  destMinC: number
+  destMaxC: number
+  destRainProb: number
+  conditionSummary: string
+  isManualOrFallback: boolean
+  fallbackNote?: string
+}
+
+export interface PackedGarment {
+  garmentId: string
+  roleReason: string
+  outboundPacked: boolean
+  wearingInTransit: boolean
+  returnChecked: boolean
+}
+
+export interface PackedEssential {
+  essentialId: EssentialId
+  label: string
+  requiredQty: number
+  outboundPacked: boolean
+  returnChecked: boolean
+}
+
+export interface TravelNonClothingItem {
+  id: string
+  label: string
+  outboundPacked: boolean
+  returnChecked: boolean
+}
+
+export interface SuggestedOutfit {
+  day: number
+  occasion: string
+  garmentIds: string[]
+  colorNote: string
+}
+
+export interface Trip {
+  id: string
+  name: string
+  originCity: string
+  destinationCity: string
+  startDate: string
+  days: number
+  fancyNights: number
+  hasActiveOutdoor: boolean
+  isDemo: boolean
+  status: TripStatus
+  createdAt: number
+  weatherSnapshot: WeatherSnapshot
+  packedGarments: PackedGarment[]
+  packedEssentials: PackedEssential[]
+  travelNonClothing: TravelNonClothingItem[]
+  suggestedOutfits: SuggestedOutfit[]
+}
+
 export interface Garment {
   id: string
   name: string
@@ -105,6 +172,17 @@ export const DEFAULT_ESSENTIALS: readonly Essential[] = [
   { id: 'handkerchiefs', label: 'Handkerchiefs', ownedCount: 0, cleanCount: 0 },
 ]
 
+export const DEFAULT_TRAVEL_NON_CLOTHING: readonly Omit<
+  TravelNonClothingItem,
+  'outboundPacked' | 'returnChecked'
+>[] = [
+  { id: 'phone-charger', label: 'Phone charger' },
+  { id: 'power-bank', label: 'Power bank' },
+  { id: 'adapter', label: 'Adapter' },
+  { id: 'toiletries', label: 'Toiletries' },
+  { id: 'medications', label: 'Medications' },
+]
+
 export const COLOR_HEX_MAP: Record<GarmentColor, string> = Object.fromEntries(
   COLOR_PALETTE.map((c) => [c.value, c.hex]),
 ) as Record<GarmentColor, string>
@@ -112,6 +190,7 @@ export const COLOR_HEX_MAP: Record<GarmentColor, string> = Object.fromEntries(
 class WardrobeDatabase extends Dexie {
   garments!: EntityTable<Garment, 'id'>
   essentials!: EntityTable<Essential, 'id'>
+  trips!: EntityTable<Trip, 'id'>
 
   constructor() {
     super('packwise-wardrobe')
@@ -119,6 +198,11 @@ class WardrobeDatabase extends Dexie {
     this.version(1).stores({
       garments: 'id, category, primaryColor, warmth, formality, createdAt',
       essentials: 'id',
+    })
+    this.version(2).stores({
+      garments: 'id, category, primaryColor, warmth, formality, createdAt',
+      essentials: 'id',
+      trips: 'id, status, startDate, createdAt',
     })
   }
 }
@@ -240,4 +324,36 @@ export function createGarmentId(): string {
 export function getGarmentImageSrc(imageData: string | Blob): string {
   if (typeof imageData === 'string') return imageData
   return URL.createObjectURL(imageData)
+}
+
+export function createDefaultNonClothing(): TravelNonClothingItem[] {
+  return DEFAULT_TRAVEL_NON_CLOTHING.map((item) => ({
+    ...item,
+    outboundPacked: false,
+    returnChecked: false,
+  }))
+}
+
+export function createTripId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `trip-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+export async function getTripsByMode(isDemo: boolean): Promise<Trip[]> {
+  const rows = await db.trips.filter((t) => t.isDemo === isDemo).toArray()
+  return rows.sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export async function getTrip(id: string): Promise<Trip | undefined> {
+  return db.trips.get(id)
+}
+
+export async function saveTrip(trip: Trip): Promise<void> {
+  await db.trips.put(trip)
+}
+
+export async function deleteTrip(id: string): Promise<void> {
+  await db.trips.delete(id)
 }
