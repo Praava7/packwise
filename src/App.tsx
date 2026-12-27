@@ -1,5 +1,11 @@
 import { CalendarCheck, Luggage, Settings, Shirt, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
+import { ClosetView } from './components/ClosetView'
+import {
+  getWorkspaceMode,
+  setWorkspaceMode,
+  type WorkspaceMode,
+} from './db/wardrobeDb'
 
 type TabId = 'closet' | 'pack' | 'today' | 'settings'
 
@@ -17,7 +23,7 @@ const TABS: readonly NavTab[] = [
     label: 'Closet',
     icon: Shirt,
     heading: 'Your Wardrobe',
-    description: 'Local-first garments, SVG demo items, and innerwear counters arrive in Phase 1.',
+    description: 'Local-first garments, SVG demo items, and innerwear counters.',
   },
   {
     id: 'pack',
@@ -42,17 +48,21 @@ const TABS: readonly NavTab[] = [
   },
 ]
 
-const IS_PERSONAL = import.meta.env.VITE_APP_MODE === 'personal'
-const ACTIVE_MODE = IS_PERSONAL ? 'Personal' : 'Demo'
-
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('closet')
+  const [mode, setMode] = useState<WorkspaceMode>(() => getWorkspaceMode())
   const current = TABS.find((tab) => tab.id === activeTab) ?? TABS[0]
   const CurrentIcon = current.icon
+  const isPersonal = mode === 'personal'
+
+  function handleSwitchMode(nextMode: WorkspaceMode) {
+    setWorkspaceMode(nextMode)
+    setMode(nextMode)
+  }
 
   return (
     <div className="min-h-dvh bg-slate-100 sm:py-6">
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white shadow-sm sm:min-h-[calc(100dvh-3rem)] sm:overflow-hidden sm:rounded-3xl sm:border sm:border-slate-200 sm:shadow-lg">
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white shadow-sm sm:min-h-[calc(100dvh-3rem)] sm:overflow-clip sm:rounded-3xl sm:border sm:border-slate-200 sm:shadow-lg md:max-w-3xl">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/80 bg-white/95 px-5 py-4 backdrop-blur">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white">
@@ -60,30 +70,39 @@ export default function App() {
             </span>
             <h1 className="text-lg font-semibold tracking-tight text-slate-900">PackWise</h1>
           </div>
-          <span
+          <button
+            type="button"
+            onClick={() => handleSwitchMode(isPersonal ? 'demo' : 'personal')}
+            title="Switch workspace mode"
             className={
-              IS_PERSONAL
-                ? 'rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200'
-                : 'rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200'
+              isPersonal
+                ? 'rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-100'
+                : 'rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 transition-colors hover:bg-indigo-100'
             }
           >
-            {ACTIVE_MODE}
-          </span>
+            {isPersonal ? 'Personal' : 'Demo'}
+          </button>
         </header>
 
-        <main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-            <CurrentIcon className="h-7 w-7" aria-hidden="true" />
-          </div>
-          <h2 className="text-xl font-semibold text-slate-900">{current.heading}</h2>
-          <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-500">
-            {current.description}
-          </p>
-        </main>
+        {activeTab === 'closet' ? (
+          <main className="flex flex-1 flex-col">
+            <ClosetView key={mode} mode={mode} onSwitchMode={handleSwitchMode} />
+          </main>
+        ) : (
+          <main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
+              <CurrentIcon className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <h2 className="text-xl font-semibold text-slate-900">{current.heading}</h2>
+            <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-500">
+              {current.description}
+            </p>
+          </main>
+        )}
 
         <nav
           aria-label="Primary navigation"
-          className="sticky bottom-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+          className="sticky bottom-0 z-10 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
         >
           <ul className="grid grid-cols-4">
             {TABS.map(({ id, label, icon: Icon }) => {
