@@ -1,6 +1,7 @@
 import { CalendarCheck, Luggage, Settings, Shirt, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { ClosetView } from './components/ClosetView'
+import { PackView } from './components/PackView'
 import {
   getWorkspaceMode,
   setWorkspaceMode,
@@ -30,7 +31,7 @@ const TABS: readonly NavTab[] = [
     label: 'Pack',
     icon: Luggage,
     heading: 'Trip Packing',
-    description: 'Weather-aware capsule packing math and return-home audits arrive in Phase 2.',
+    description: 'Weather-aware capsule packing math, outfit combos, and saved trips.',
   },
   {
     id: 'today',
@@ -87,6 +88,10 @@ export default function App() {
         {activeTab === 'closet' ? (
           <main className="flex flex-1 flex-col">
             <ClosetView key={mode} mode={mode} onSwitchMode={handleSwitchMode} />
+          </main>
+        ) : activeTab === 'pack' ? (
+          <main className="flex flex-1 flex-col">
+            <PackView key={mode} mode={mode} />
           </main>
         ) : (
           <main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
