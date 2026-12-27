@@ -270,6 +270,62 @@ export interface FetchTripWeatherOptions {
   signal?: AbortSignal
 }
 
+const HOME_CITY_STORAGE_KEY = 'packwise:home-city'
+
+export function getSavedHomeCity(): CityLocation | null {
+  try {
+    const raw = localStorage.getItem(HOME_CITY_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<CityLocation>
+    if (
+      typeof parsed.id === 'number' &&
+      typeof parsed.name === 'string' &&
+      typeof parsed.displayName === 'string' &&
+      typeof parsed.latitude === 'number' &&
+      typeof parsed.longitude === 'number'
+    ) {
+      return {
+        id: parsed.id,
+        name: parsed.name,
+        admin1: parsed.admin1,
+        country: parsed.country ?? '',
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        displayName: parsed.displayName,
+      }
+    }
+  } catch {
+    // Ignore storage/parse errors.
+  }
+  return null
+}
+
+export function setSavedHomeCity(city: CityLocation | null): void {
+  try {
+    if (!city) {
+      localStorage.removeItem(HOME_CITY_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(HOME_CITY_STORAGE_KEY, JSON.stringify(city))
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export async function fetchTodayWeather(
+  city: CityLocation,
+  fallbackClimate: ManualClimateKey = 'mild',
+  signal?: AbortSignal,
+): Promise<WeatherSnapshot> {
+  return fetchTripWeather({
+    destination: city,
+    startDate: getTodayIsoDate(),
+    days: 1,
+    fallbackClimate,
+    signal,
+  })
+}
+
 export async function fetchTripWeather({
   destination,
   origin,
