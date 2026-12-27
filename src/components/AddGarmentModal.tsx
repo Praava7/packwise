@@ -1,4 +1,4 @@
-import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
+import { ImagePlus, Loader2, Sparkles, Trash2, X } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { generateGarmentPlaceholderSvg } from '../data/demoCloset'
 import {
@@ -6,14 +6,24 @@ import {
   COLOR_PALETTE,
   createGarmentId,
   type Garment,
+  type GarmentColor,
 } from '../db/wardrobeDb'
-import { compressImageFile } from '../utils/imageCompress'
+import {
+  AiStylistError,
+  autoTagGarmentFromPhoto,
+} from '../services/aiStylistService'
+import {
+  compressImageFile,
+  detectDominantGarmentColor,
+} from '../utils/imageCompress'
+import { getGeminiApiKey, getGeminiModel } from '../utils/settingsStore'
 import { GarmentTagForm, type GarmentTagValues } from './GarmentTagForm'
 
 interface QueueItem {
   key: string
   fileName: string
   imageData: string
+  autoColor: GarmentColor | null
 }
 
 interface AddGarmentModalProps {
@@ -51,10 +61,15 @@ export function AddGarmentModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [tags, setTags] = useState<GarmentTagValues>(DEFAULT_TAGS)
+  const [colorAutoDetected, setColorAutoDetected] = useState(false)
   const [isCompressing, setIsCompressing] = useState(false)
+  const [isAutoTagging, setIsAutoTagging] = useState(false)
+  const [aiNote, setAiNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const savedApiKey = getGeminiApiKey()
+  const hasByokKey = Boolean(savedApiKey)
   const activePhoto = queue[0] ?? null
   const previewSrc =
     activePhoto?.imageData ??
@@ -66,6 +81,7 @@ export function AddGarmentModal({
     if (files.length === 0) return
 
     setError(null)
+    setAiNote(null)
     setIsCompressing(true)
     try {
       const processed: QueueItem[] = []
@@ -74,13 +90,25 @@ export function AddGarmentModal({
           maxWidth: 800,
           quality: 0.8,
         })
+        const autoColor = await detectDominantGarmentColor(compressed).catch(
+          () => null,
+        )
         processed.push({
           key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           fileName: file.name,
           imageData: compressed,
+          autoColor,
         })
       }
+      const hadEmptyQueue = queue.length === 0
       setQueue((prev) => [...prev, ...processed])
+      if (hadEmptyQueue && processed[0]?.autoColor) {
+        setTags((prev) => ({
+          ...prev,
+          primaryColor: processed[0].autoColor!,
+        }))
+        setColorAutoDetected(true)
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -93,7 +121,58 @@ export function AddGarmentModal({
   }
 
   function removeQueuedPhoto(key: string) {
-    setQueue((prev) => prev.filter((item) => item.key !== key))
+    setQueue((prev) => {
+      const next = prev.filter((item) => item.key !== key)
+      if (prev[0]?.key === key) {
+        setAiNote(null)
+        if (next[0]?.autoColor) {
+          setTags((t) => ({ ...t, primaryColor: next[0].autoColor! }))
+          setColorAutoDetected(true)
+        } else {
+          setColorAutoDetected(false)
+        }
+      }
+      return next
+    })
+  }
+
+  async function handleAutoTagWithAi() {
+    if (!activePhoto || !savedApiKey) return
+    setIsAutoTagging(true)
+    setAiNote(null)
+    setError(null)
+    try {
+      const tagged = await autoTagGarmentFromPhoto(
+        activePhoto.imageData,
+        savedApiKey,
+        getGeminiModel(),
+      )
+      setTags((prev) => ({
+        name: tagged.name || prev.name,
+        category: tagged.category,
+        primaryColor: tagged.primaryColor,
+        warmth: tagged.warmth,
+        formality: tagged.formality,
+        rainSafe: tagged.rainSafe,
+        pattern: tagged.pattern,
+        fit: tagged.fit,
+      }))
+      setColorAutoDetected(false)
+      setAiNote({
+        ok: true,
+        text: 'AI tags filled — review and adjust any chip before saving.',
+      })
+    } catch (err) {
+      setAiNote({
+        ok: false,
+        text:
+          err instanceof AiStylistError
+            ? err.message
+            : 'Could not auto-tag photo right now.',
+      })
+    } finally {
+      setIsAutoTagging(false)
+    }
   }
 
   async function handleSave() {
@@ -120,8 +199,20 @@ export function AddGarmentModal({
       await onSave(garment)
 
       if (queue.length > 1) {
-        setQueue((prev) => prev.slice(1))
-        setTags((prev) => ({ ...prev, name: '' }))
+        const nextQueue = queue.slice(1)
+        setQueue(nextQueue)
+        setAiNote(null)
+        if (nextQueue[0]?.autoColor) {
+          setTags((prev) => ({
+            ...prev,
+            name: '',
+            primaryColor: nextQueue[0].autoColor!,
+          }))
+          setColorAutoDetected(true)
+        } else {
+          setTags((prev) => ({ ...prev, name: '' }))
+          setColorAutoDetected(false)
+        }
       } else {
         onClose()
       }
@@ -242,9 +333,56 @@ export function AddGarmentModal({
             </div>
           )}
 
+          {activePhoto && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              {hasByokKey ? (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleAutoTagWithAi()}
+                    disabled={isAutoTagging || isCompressing}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-60"
+                  >
+                    {isAutoTagging ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>Auto-Filling Tags...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Auto-Fill Tags with AI</span>
+                      </>
+                    )}
+                  </button>
+                  <p className="text-center text-[10px] leading-snug text-slate-500">
+                    Optional — sends only this garment photo to your saved Gemini key
+                  </p>
+                </div>
+              ) : (
+                <p className="text-center text-[11px] leading-snug text-slate-500">
+                  Want 1-tap auto-tagging? Add a free Gemini key in Settings
+                </p>
+              )}
+              {aiNote && (
+                <p
+                  className={`mt-2 rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                    aiNote.ok
+                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                  }`}
+                >
+                  {aiNote.text}
+                </p>
+              )}
+            </div>
+          )}
+
           <GarmentTagForm
             value={tags}
             onChange={setTags}
+            colorAutoDetected={colorAutoDetected}
+            onColorManualChange={() => setColorAutoDetected(false)}
             namePlaceholder={`Optional (defaults to "${defaultGarmentName(tags)}")`}
           />
 

@@ -1,10 +1,18 @@
 import {
+  COLOR_PALETTE,
+  FIT_OPTIONS,
+  FORMALITY_OPTIONS,
   getGarmentFit,
   getGarmentPattern,
+  PATTERN_OPTIONS,
+  WARMTH_OPTIONS,
   type Garment,
   type GarmentCategory,
+  type GarmentColor,
   type GarmentFit,
+  type GarmentFormality,
   type GarmentPattern,
+  type GarmentWarmth,
   type WorkspaceMode,
 } from '../db/wardrobeDb'
 import type { StyleProfile } from '../utils/settingsStore'
@@ -38,6 +46,17 @@ export interface AiTodayOutfitPick {
   stylingNote: string
 }
 
+export interface AutoTaggedGarmentResult {
+  name: string
+  category: GarmentCategory
+  primaryColor: GarmentColor
+  pattern: GarmentPattern
+  fit: GarmentFit
+  warmth: GarmentWarmth
+  formality: GarmentFormality
+  rainSafe: boolean
+}
+
 export type AiStylistErrorCode =
   | 'missing_key'
   | 'invalid_key'
@@ -65,6 +84,11 @@ const VALID_CATEGORIES = new Set<GarmentCategory>([
 ])
 
 const VALID_PRIORITIES = new Set<'high' | 'medium' | 'low'>(['high', 'medium', 'low'])
+const VALID_COLORS = new Set<GarmentColor>(COLOR_PALETTE.map((c) => c.value))
+const VALID_PATTERNS = new Set<GarmentPattern>(PATTERN_OPTIONS.map((p) => p.value))
+const VALID_FITS = new Set<GarmentFit>(FIT_OPTIONS.map((f) => f.value))
+const VALID_WARMTH = new Set<GarmentWarmth>(WARMTH_OPTIONS.map((w) => w.value))
+const VALID_FORMALITY = new Set<GarmentFormality>(FORMALITY_OPTIONS.map((f) => f.value))
 
 /**
  * Strips all binary/photo fields so only lightweight text metadata ever leaves the device.
@@ -173,10 +197,15 @@ function parseJsonLoose(raw: string): unknown {
   }
 }
 
+type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } }
+
 async function callGeminiJson(
   prompt: string,
   apiKey: string,
   model: string,
+  inlineImage?: { mimeType: string; data: string },
 ): Promise<unknown> {
   const cleanKey = apiKey.trim()
   const cleanModel = model.trim() || 'gemini-3.5-flash-lite'
@@ -193,6 +222,10 @@ async function callGeminiJson(
   }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`
+  const parts: GeminiContentPart[] = [{ text: prompt }]
+  if (inlineImage) {
+    parts.push({ inlineData: inlineImage })
+  }
 
   let response: Response
   try {
@@ -206,7 +239,7 @@ async function callGeminiJson(
         contents: [
           {
             role: 'user',
-            parts: [{ text: prompt }],
+            parts,
           },
         ],
         generationConfig: {
@@ -372,6 +405,78 @@ export async function getAiTodayOutfitPick(
       String(rec.stylingNote ?? 'Balanced pairing matched to today’s forecast.').trim() ||
       'Balanced pairing matched to today’s forecast.',
   }
+}
+
+function parseBase64DataUrl(dataUrl: string): { mimeType: string; data: string } {
+  const match = /^data:(image\/(?:webp|jpeg|jpg|png));base64,(.+)$/i.exec(dataUrl.trim())
+  if (!match) {
+    throw new AiStylistError(
+      'bad_response',
+      'Please choose a compressed photo (WebP, JPEG, or PNG) before auto-tagging.',
+    )
+  }
+  const rawMime = match[1].toLowerCase()
+  return {
+    mimeType: rawMime === 'image/jpg' ? 'image/jpeg' : rawMime,
+    data: match[2],
+  }
+}
+
+/**
+ * Validates raw JSON returned by Gemini auto-tagger against allowed PackWise enums.
+ */
+export function validateAutoTaggedGarment(parsed: unknown): AutoTaggedGarmentResult {
+  if (!parsed || typeof parsed !== 'object') {
+    throw new AiStylistError('bad_response', 'Gemini returned an invalid garment tag payload.')
+  }
+  const rec = parsed as Record<string, unknown>
+  const category = String(rec.category ?? '') as GarmentCategory
+  const primaryColor = String(rec.primaryColor ?? '') as GarmentColor
+  const pattern = String(rec.pattern ?? 'solid') as GarmentPattern
+  const fit = String(rec.fit ?? 'regular') as GarmentFit
+  const warmth = String(rec.warmth ?? 'medium') as GarmentWarmth
+  const formality = String(rec.formality ?? 'casual') as GarmentFormality
+  const name = String(rec.name ?? '').trim().slice(0, 60)
+
+  return {
+    name,
+    category: VALID_CATEGORIES.has(category) ? category : 'top',
+    primaryColor: VALID_COLORS.has(primaryColor) ? primaryColor : 'other',
+    pattern: VALID_PATTERNS.has(pattern) ? pattern : 'solid',
+    fit: VALID_FITS.has(fit) ? fit : 'regular',
+    warmth: VALID_WARMTH.has(warmth) ? warmth : 'medium',
+    formality: VALID_FORMALITY.has(formality) ? formality : 'casual',
+    rainSafe: Boolean(rec.rainSafe),
+  }
+}
+
+/**
+ * Strictly optional 1-tap BYOK helper: sends ONLY this single compressed garment
+ * photo to the user's saved Gemini key and returns validated wardrobe tags.
+ */
+export async function autoTagGarmentFromPhoto(
+  imageDataUrl: string,
+  apiKey: string,
+  model: string,
+): Promise<AutoTaggedGarmentResult> {
+  const inlineImage = parseBase64DataUrl(imageDataUrl)
+  const prompt = [
+    'Tag this single clothing/accessory item photo for a minimalist wardrobe app.',
+    'Return strictly JSON matching this exact schema and allowed enum values:',
+    '{',
+    '  "name": "short 2-4 word descriptive name",',
+    '  "category": "top" | "bottom" | "outerwear" | "footwear" | "accessory",',
+    '  "primaryColor": "white" | "black" | "grey" | "navy" | "beige" | "olive" | "blue" | "brown" | "burgundy" | "green" | "other",',
+    '  "pattern": "solid" | "striped" | "checked" | "printed",',
+    '  "fit": "slim" | "regular" | "relaxed" | "tailored",',
+    '  "warmth": "light" | "medium" | "heavy",',
+    '  "formality": "casual" | "smart_casual" | "formal" | "active",',
+    '  "rainSafe": true | false',
+    '}',
+  ].join('\n')
+
+  const parsed = await callGeminiJson(prompt, apiKey, model, inlineImage)
+  return validateAutoTaggedGarment(parsed)
 }
 
 /**

@@ -303,7 +303,7 @@ export function scoreOutfitComplete(
     const heightBracket = styleProfile?.heightBracket ?? 'unsure'
     if (heightBracket === 'under_170' && isTonalPairing) {
       score += 6
-      notes.push({ priority: 7, text: 'Elongating tonal column' })
+      notes.push({ priority: 7.5, text: 'Elongating tonal column' })
     }
 
     const bodyShape = styleProfile?.bodyShape ?? 'unsure'
