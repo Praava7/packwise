@@ -2,6 +2,8 @@ import { CalendarCheck, Luggage, Settings, Shirt, type LucideIcon } from 'lucide
 import { useState } from 'react'
 import { ClosetView } from './components/ClosetView'
 import { PackView } from './components/PackView'
+import { TodayView } from './components/TodayView'
+import { TripChecklistView } from './components/TripChecklistView'
 import {
   getWorkspaceMode,
   setWorkspaceMode,
@@ -38,7 +40,7 @@ const TABS: readonly NavTab[] = [
     label: 'Today',
     icon: CalendarCheck,
     heading: 'Today',
-    description: 'Outbound checklists, everyday wear tracking, and laundry reset arrive in Phase 3.',
+    description: 'Weather-aware daily outfits, active trip shortcut, and laundry reset.',
   },
   {
     id: 'settings',
@@ -52,6 +54,9 @@ const TABS: readonly NavTab[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('closet')
   const [mode, setMode] = useState<WorkspaceMode>(() => getWorkspaceMode())
+  const [activeChecklistTripId, setActiveChecklistTripId] = useState<string | null>(
+    null,
+  )
   const current = TABS.find((tab) => tab.id === activeTab) ?? TABS[0]
   const CurrentIcon = current.icon
   const isPersonal = mode === 'personal'
@@ -59,6 +64,12 @@ export default function App() {
   function handleSwitchMode(nextMode: WorkspaceMode) {
     setWorkspaceMode(nextMode)
     setMode(nextMode)
+    setActiveChecklistTripId(null)
+  }
+
+  function handleSelectTab(nextTab: TabId) {
+    setActiveChecklistTripId(null)
+    setActiveTab(nextTab)
   }
 
   return (
@@ -85,13 +96,36 @@ export default function App() {
           </button>
         </header>
 
-        {activeTab === 'closet' ? (
+        {activeChecklistTripId ? (
+          <main className="flex flex-1 flex-col">
+            <TripChecklistView
+              key={`${mode}-${activeChecklistTripId}`}
+              tripId={activeChecklistTripId}
+              mode={mode}
+              onBack={() => setActiveChecklistTripId(null)}
+            />
+          </main>
+        ) : activeTab === 'closet' ? (
           <main className="flex flex-1 flex-col">
             <ClosetView key={mode} mode={mode} onSwitchMode={handleSwitchMode} />
           </main>
         ) : activeTab === 'pack' ? (
           <main className="flex flex-1 flex-col">
-            <PackView key={mode} mode={mode} />
+            <PackView
+              key={mode}
+              mode={mode}
+              onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
+            />
+          </main>
+        ) : activeTab === 'today' ? (
+          <main className="flex flex-1 flex-col">
+            <TodayView
+              key={mode}
+              mode={mode}
+              onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
+              onGoToPack={() => handleSelectTab('pack')}
+              onGoToCloset={() => handleSelectTab('closet')}
+            />
           </main>
         ) : (
           <main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
@@ -116,7 +150,7 @@ export default function App() {
                 <li key={id}>
                   <button
                     type="button"
-                    onClick={() => setActiveTab(id)}
+                    onClick={() => handleSelectTab(id)}
                     aria-current={isActive ? 'page' : undefined}
                     className={`flex w-full flex-col items-center gap-1 py-3 text-xs font-medium transition-colors ${
                       isActive ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
