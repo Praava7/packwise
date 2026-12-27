@@ -63,6 +63,7 @@ import {
   type SkinUndertone,
   type StyleProfile,
 } from '../utils/settingsStore'
+import { ApiKeyGuideModal } from './ApiKeyGuideModal'
 import { WardrobeInsightsModal } from './WardrobeInsightsModal'
 
 interface SettingsViewProps {
@@ -159,8 +160,10 @@ export function SettingsView({
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [clearBusy, setClearBusy] = useState(false)
   const [insightsOpen, setInsightsOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const apiKeyInputRef = useRef<HTMLInputElement | null>(null)
 
   const effectiveModel =
     selectedModel === 'custom'
@@ -796,11 +799,35 @@ export function SettingsView({
           </span>
         </div>
 
+        <button
+          type="button"
+          onClick={() => setGuideOpen(true)}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-3 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-indigo-950">
+                New to API keys? Free 2-Min Visual Guide
+              </p>
+              <p className="text-[11px] text-indigo-700">
+                Step-by-step screenshots, ₹0 free tier &amp; privacy explained
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+            Open
+          </span>
+        </button>
+
         <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
           <span>
             Saved only on this device. Use a free Google AI Studio key with billing
-            disabled. Only text tags — never photos — are sent.
+            disabled. Stylist &amp; shopping prompts send only text tags; auto-tagging
+            sends only that garment photo when tapped.
           </span>
         </div>
 
@@ -814,6 +841,7 @@ export function SettingsView({
           <div className="flex gap-1.5">
             <div className="relative flex-1">
               <input
+                ref={apiKeyInputRef}
                 id="gemini-api-key-input"
                 type={showKey ? 'text' : 'password'}
                 autoComplete="off"
@@ -1149,6 +1177,23 @@ export function SettingsView({
           mode={mode}
           onClose={() => setInsightsOpen(false)}
           onOpenSettings={() => setInsightsOpen(false)}
+        />
+      )}
+
+      {guideOpen && (
+        <ApiKeyGuideModal
+          onClose={() => setGuideOpen(false)}
+          ctaLabel="Paste Key Below"
+          onGoToSettings={() => {
+            setGuideOpen(false)
+            window.setTimeout(() => {
+              apiKeyInputRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              })
+              apiKeyInputRef.current?.focus()
+            }, 80)
+          }}
         />
       )}
     </div>

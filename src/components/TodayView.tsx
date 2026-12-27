@@ -58,6 +58,7 @@ import {
   getGeminiModel,
   getStyleProfile,
 } from '../utils/settingsStore'
+import { ApiKeyGuideModal } from './ApiKeyGuideModal'
 import { CityAutocomplete, GarmentThumb } from './PackView'
 
 interface UndoWornSnapshot {
@@ -71,6 +72,7 @@ interface TodayViewProps {
   onOpenChecklist: (tripId: string) => void
   onGoToPack: () => void
   onGoToCloset: () => void
+  onOpenSettings?: () => void
 }
 
 function insufficientMessage(reason: EverydayInsufficientReason): {
@@ -111,6 +113,7 @@ export function TodayView({
   onOpenChecklist,
   onGoToPack,
   onGoToCloset,
+  onOpenSettings,
 }: TodayViewProps) {
   const isDemo = mode === 'demo'
 
@@ -148,6 +151,7 @@ export function TodayView({
   } | null>(null)
   const [aiPickLoading, setAiPickLoading] = useState(false)
   const [aiPickError, setAiPickError] = useState<string | null>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   // Undo toast
   const [undoState, setUndoState] = useState<UndoWornSnapshot | null>(null)
@@ -824,6 +828,19 @@ export function TodayView({
                     <span className="truncate">Wore This Today</span>
                   </button>
                 </div>
+
+                {!hasAiKey && (
+                  <p className="pt-0.5 text-center text-[11px] text-slate-500">
+                    Want personalized AI Stylist picks?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setGuideOpen(true)}
+                      className="font-semibold text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-800"
+                    >
+                      How to unlock free AI (2-min guide)
+                    </button>
+                  </p>
+                )}
               </div>
             </div>
           )
@@ -962,6 +979,16 @@ export function TodayView({
           </span>
           <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
         </button>
+      )}
+
+      {guideOpen && (
+        <ApiKeyGuideModal
+          onClose={() => setGuideOpen(false)}
+          onGoToSettings={() => {
+            setGuideOpen(false)
+            onOpenSettings?.()
+          }}
+        />
       )}
     </div>
   )

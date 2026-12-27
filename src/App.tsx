@@ -137,6 +137,7 @@ export default function App() {
               onOpenChecklist={(tripId) => setActiveChecklistTripId(tripId)}
               onGoToPack={() => handleSelectTab('pack')}
               onGoToCloset={() => handleSelectTab('closet')}
+              onOpenSettings={() => handleSelectTab('settings')}
             />
           </main>
         ) : (

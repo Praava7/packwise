@@ -484,6 +484,7 @@ export function ClosetView({
           isDemo={isDemo}
           onClose={() => setAddOpen(false)}
           onSave={handleSaveNew}
+          onOpenSettings={onOpenSettings}
         />
       )}
 

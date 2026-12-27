@@ -30,6 +30,7 @@ import {
   getGeminiModel,
   getStyleProfile,
 } from '../utils/settingsStore'
+import { ApiKeyGuideModal } from './ApiKeyGuideModal'
 
 interface WardrobeInsightsModalProps {
   mode: WorkspaceMode
@@ -56,6 +57,7 @@ export function WardrobeInsightsModal({
   const [aiLoading, setAiLoading] = useState(false)
   const [aiSuggestions, setAiSuggestions] = useState<AiShoppingSuggestion[] | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   const apiKey = getGeminiApiKey()
   const model = getGeminiModel()
@@ -236,6 +238,18 @@ export function WardrobeInsightsModal({
                 </button>
               </div>
 
+              {!apiKey && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => setGuideOpen(true)}
+                    className="text-[11px] font-semibold text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-800"
+                  >
+                    How to unlock free AI (2-min guide)
+                  </button>
+                </div>
+              )}
+
               {aiError && (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
@@ -408,6 +422,17 @@ export function WardrobeInsightsModal({
           )}
         </div>
       </div>
+
+      {guideOpen && (
+        <ApiKeyGuideModal
+          onClose={() => setGuideOpen(false)}
+          onGoToSettings={() => {
+            setGuideOpen(false)
+            onClose()
+            onOpenSettings()
+          }}
+        />
+      )}
     </div>
   )
 }

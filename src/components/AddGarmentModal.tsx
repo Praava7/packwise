@@ -17,6 +17,7 @@ import {
   detectDominantGarmentColor,
 } from '../utils/imageCompress'
 import { getGeminiApiKey, getGeminiModel } from '../utils/settingsStore'
+import { ApiKeyGuideModal } from './ApiKeyGuideModal'
 import { GarmentTagForm, type GarmentTagValues } from './GarmentTagForm'
 
 interface QueueItem {
@@ -30,6 +31,7 @@ interface AddGarmentModalProps {
   isDemo: boolean
   onClose: () => void
   onSave: (garment: Garment) => Promise<void>
+  onOpenSettings?: () => void
 }
 
 const DEFAULT_TAGS: GarmentTagValues = {
@@ -57,6 +59,7 @@ export function AddGarmentModal({
   isDemo,
   onClose,
   onSave,
+  onOpenSettings,
 }: AddGarmentModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [queue, setQueue] = useState<QueueItem[]>([])
@@ -67,6 +70,7 @@ export function AddGarmentModal({
   const [aiNote, setAiNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   const savedApiKey = getGeminiApiKey()
   const hasByokKey = Boolean(savedApiKey)
@@ -360,9 +364,16 @@ export function AddGarmentModal({
                   </p>
                 </div>
               ) : (
-                <p className="text-center text-[11px] leading-snug text-slate-500">
-                  Want 1-tap auto-tagging? Add a free Gemini key in Settings
-                </p>
+                <div className="text-center text-[11px] leading-snug text-slate-500">
+                  <span>Want 1-tap auto-tagging? </span>
+                  <button
+                    type="button"
+                    onClick={() => setGuideOpen(true)}
+                    className="font-semibold text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-800"
+                  >
+                    How to unlock free AI (2-min guide)
+                  </button>
+                </div>
               )}
               {aiNote && (
                 <p
@@ -409,6 +420,17 @@ export function AddGarmentModal({
           </button>
         </div>
       </div>
+
+      {guideOpen && (
+        <ApiKeyGuideModal
+          onClose={() => setGuideOpen(false)}
+          onGoToSettings={() => {
+            setGuideOpen(false)
+            onClose()
+            onOpenSettings?.()
+          }}
+        />
+      )}
     </div>
   )
 }
