@@ -118,82 +118,89 @@ export function setPersonalToolsEnabled(enabled: boolean): void {
   }
 }
 
+export function normalizeStyleProfile(input: unknown): StyleProfile {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ...DEFAULT_STYLE_PROFILE, preferredColors: [] }
+  }
+  const parsed = input as Partial<StyleProfile>
+  const skinUndertone: SkinUndertone =
+    parsed.skinUndertone === 'warm' ||
+    parsed.skinUndertone === 'cool' ||
+    parsed.skinUndertone === 'neutral' ||
+    parsed.skinUndertone === 'unsure'
+      ? parsed.skinUndertone
+      : 'unsure'
+  const fitPreference: FitPreference =
+    parsed.fitPreference === 'slim' ||
+    parsed.fitPreference === 'regular' ||
+    parsed.fitPreference === 'relaxed'
+      ? parsed.fitPreference
+      : 'regular'
+  const preferredColors = Array.isArray(parsed.preferredColors)
+    ? parsed.preferredColors.filter((c): c is string => typeof c === 'string')
+    : []
+  const notes = typeof parsed.notes === 'string' ? parsed.notes : ''
+  const bodyShape: BodyShape =
+    parsed.bodyShape === 'balanced' ||
+    parsed.bodyShape === 'athletic_broad' ||
+    parsed.bodyShape === 'slim_lean' ||
+    parsed.bodyShape === 'broad_midsection' ||
+    parsed.bodyShape === 'unsure'
+      ? parsed.bodyShape
+      : 'unsure'
+  const heightBracket: HeightBracket =
+    parsed.heightBracket === 'under_170' ||
+    parsed.heightBracket === '170_180' ||
+    parsed.heightBracket === 'over_180' ||
+    parsed.heightBracket === 'unsure'
+      ? parsed.heightBracket
+      : 'unsure'
+  const contrastLevel: ContrastLevel =
+    parsed.contrastLevel === 'low' ||
+    parsed.contrastLevel === 'medium' ||
+    parsed.contrastLevel === 'high' ||
+    parsed.contrastLevel === 'unsure'
+      ? parsed.contrastLevel
+      : 'unsure'
+  const skinTone: SkinTone =
+    parsed.skinTone === 'deep' ||
+    parsed.skinTone === 'rich_brown' ||
+    parsed.skinTone === 'medium_deep' ||
+    parsed.skinTone === 'medium' ||
+    parsed.skinTone === 'light' ||
+    parsed.skinTone === 'fair' ||
+    parsed.skinTone === 'unsure'
+      ? parsed.skinTone
+      : 'unsure'
+  const hairTone: HairTone =
+    parsed.hairTone === 'black' ||
+    parsed.hairTone === 'dark_brown' ||
+    parsed.hairTone === 'light_blonde' ||
+    parsed.hairTone === 'grey_shaved' ||
+    parsed.hairTone === 'unsure'
+      ? parsed.hairTone
+      : 'unsure'
+  const measurements =
+    typeof parsed.measurements === 'string' ? parsed.measurements : ''
+  return {
+    skinUndertone,
+    skinTone,
+    hairTone,
+    fitPreference,
+    preferredColors,
+    notes,
+    bodyShape,
+    heightBracket,
+    contrastLevel,
+    measurements,
+  }
+}
+
 export function getStyleProfile(): StyleProfile {
   try {
     const raw = localStorage.getItem(SETTINGS_KEYS.styleProfile)
     if (!raw) return { ...DEFAULT_STYLE_PROFILE, preferredColors: [] }
-    const parsed = JSON.parse(raw) as Partial<StyleProfile>
-    const skinUndertone: SkinUndertone =
-      parsed.skinUndertone === 'warm' ||
-      parsed.skinUndertone === 'cool' ||
-      parsed.skinUndertone === 'neutral' ||
-      parsed.skinUndertone === 'unsure'
-        ? parsed.skinUndertone
-        : 'unsure'
-    const fitPreference: FitPreference =
-      parsed.fitPreference === 'slim' ||
-      parsed.fitPreference === 'regular' ||
-      parsed.fitPreference === 'relaxed'
-        ? parsed.fitPreference
-        : 'regular'
-    const preferredColors = Array.isArray(parsed.preferredColors)
-      ? parsed.preferredColors.filter((c): c is string => typeof c === 'string')
-      : []
-    const notes = typeof parsed.notes === 'string' ? parsed.notes : ''
-    const bodyShape: BodyShape =
-      parsed.bodyShape === 'balanced' ||
-      parsed.bodyShape === 'athletic_broad' ||
-      parsed.bodyShape === 'slim_lean' ||
-      parsed.bodyShape === 'broad_midsection' ||
-      parsed.bodyShape === 'unsure'
-        ? parsed.bodyShape
-        : 'unsure'
-    const heightBracket: HeightBracket =
-      parsed.heightBracket === 'under_170' ||
-      parsed.heightBracket === '170_180' ||
-      parsed.heightBracket === 'over_180' ||
-      parsed.heightBracket === 'unsure'
-        ? parsed.heightBracket
-        : 'unsure'
-    const contrastLevel: ContrastLevel =
-      parsed.contrastLevel === 'low' ||
-      parsed.contrastLevel === 'medium' ||
-      parsed.contrastLevel === 'high' ||
-      parsed.contrastLevel === 'unsure'
-        ? parsed.contrastLevel
-        : 'unsure'
-    const skinTone: SkinTone =
-      parsed.skinTone === 'deep' ||
-      parsed.skinTone === 'rich_brown' ||
-      parsed.skinTone === 'medium_deep' ||
-      parsed.skinTone === 'medium' ||
-      parsed.skinTone === 'light' ||
-      parsed.skinTone === 'fair' ||
-      parsed.skinTone === 'unsure'
-        ? parsed.skinTone
-        : 'unsure'
-    const hairTone: HairTone =
-      parsed.hairTone === 'black' ||
-      parsed.hairTone === 'dark_brown' ||
-      parsed.hairTone === 'light_blonde' ||
-      parsed.hairTone === 'grey_shaved' ||
-      parsed.hairTone === 'unsure'
-        ? parsed.hairTone
-        : 'unsure'
-    const measurements =
-      typeof parsed.measurements === 'string' ? parsed.measurements : ''
-    return {
-      skinUndertone,
-      skinTone,
-      hairTone,
-      fitPreference,
-      preferredColors,
-      notes,
-      bodyShape,
-      heightBracket,
-      contrastLevel,
-      measurements,
-    }
+    return normalizeStyleProfile(JSON.parse(raw))
   } catch {
     return { ...DEFAULT_STYLE_PROFILE, preferredColors: [] }
   }
@@ -201,7 +208,10 @@ export function getStyleProfile(): StyleProfile {
 
 export function setStyleProfile(profile: StyleProfile): void {
   try {
-    localStorage.setItem(SETTINGS_KEYS.styleProfile, JSON.stringify(profile))
+    localStorage.setItem(
+      SETTINGS_KEYS.styleProfile,
+      JSON.stringify(normalizeStyleProfile(profile)),
+    )
   } catch {
     // Ignore storage access errors.
   }
