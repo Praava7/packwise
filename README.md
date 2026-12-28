@@ -2,7 +2,7 @@
 
 **Local-first visual wardrobe & weather-aware round-trip packing assistant.**
 
-> **[Live Demo Link]** · **[45-Second Walkthrough Video]**
+> **[https://packwise-olive.vercel.app/]** · **[45-Second Walkthrough Video]**
 
 PackWise helps you pack lighter for trips, avoid leaving things behind at hotel checkout, and pick sharper daily outfits from what is actually clean in your closet — with zero accounts, zero server storage, and ₹0 hosting/runtime cost.
 
